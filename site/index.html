@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>WinWin · Dev Controller</title>
     <style>
@@ -947,6 +947,47 @@
           font-size: 23px;
         }
       }
+      .repoStrip {
+        padding: 13px 19px;
+        margin: 0 0 18px;
+      }
+      .repoStrip .sub {
+        font-size: 12px;
+      }
+      .repoStrip > .row > svg {
+        color: var(--purple);
+        width: 23px;
+        height: 23px;
+        margin-right: 4px;
+      }
+      .branchCards {
+        margin-bottom: 18px;
+      }
+      .ext {
+        font-size: 13px;
+        font-weight: 600;
+        color: #583cc2;
+        overflow-wrap: anywhere;
+        text-decoration: none;
+      }
+      .ext:hover {
+        text-decoration: underline;
+      }
+      .note {
+        margin-bottom: 8px;
+      }
+      .branchCards .card {
+        height: 100%;
+      }
+      @media (max-width: 530px) {
+        .repoStrip {
+          padding: 12px;
+        }
+        .repoStrip .wrap {
+          width: 100%;
+          justify-content: space-between;
+        }
+      }
     </style>
   </head>
   <body>
@@ -958,6 +999,7 @@
     <dialog id="modal"></dialog>
     <div id="toast" popover="manual" role="status"></div>
     <script src="allocator.js"></script>
+    <script src="github.js"></script>
     <script>
       "use strict";
       const snapshot = JSON.parse('{"data":null}').data;
@@ -1024,8 +1066,10 @@
         `<button type="button" data-act="${action}" class="${cls}" ${label ? "" : 'aria-label="' + k + '"'}>${k ? icon(k) : ""}${esc(label)}</button>`;
       paths.planner = paths.overview;
       paths.overview = paths.repo;
+      paths.github = paths.branch;
       const navs = {
         planner: "Sprint planner",
+        ...(!snapshot ? { github: "GitHub sync" } : {}),
         team: "Team settings",
         overview: "Overview",
         tasks: "Task board",
@@ -1039,9 +1083,225 @@
         for (const k of ["overview", "changes", "patch", "tools"]) delete navs[k];
       }
       const P = WinWinPlanner;
+      const G = WinWinSync,
+        cacheKey = "machayenge:public-winwin:1";
+      let repoData = G.bundled(),
+        busy = false,
+        syncError = "";
+      if (!snapshot) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(cacheKey));
+          if (G.valid(cached)) repoData = cached;
+        } catch {}
+      }
+      function gitGate(t) {
+        if (!t.sync || t.status === 3) return "";
+        if (snapshot) return t.commit === d.head ? "" : "Open checkout at " + t.commit.slice(0, 7);
+        return G.status(repoData, t);
+      }
+      function initialTasks() {
+        if (snapshot) return [];
+        let ts = P.backlog("");
+        for (const r of G.rules.slice(0, 5)) if (!G.assess(repoData, r)) ts = G.draft(repoData, ts, r);
+        return ts;
+      }
+      function link(url, label) {
+        return (
+          '<a class="ext" target="_blank" rel="noopener noreferrer" href="' +
+          esc(url) +
+          '">' +
+          esc(label) +
+          " ↗</a>"
+        );
+      }
+      function syncText() {
+        return busy
+          ? "Reading GitHub…"
+          : repoData.at
+            ? "Last sync · " + date(repoData.at)
+            : "Bundled snapshot · sync to check for changes";
+      }
+      async function refreshRepo() {
+        if (snapshot || busy) return;
+        busy = true;
+        syncError = "";
+        render();
+        try {
+          const latest = await G.sync(repoData);
+          repoData = latest;
+          try {
+            localStorage.setItem(cacheKey, JSON.stringify(latest));
+          } catch {
+            syncError = "Could not save this scan. Export your tasks before leaving.";
+          }
+        } catch (err) {
+          syncError = "Sync unavailable. " + err.message + " Keeping the previous snapshot.";
+        } finally {
+          busy = false;
+          if (modal.open && modal.querySelector("[data-act=approve],#prompt,#bundleText")) {
+            modal.close();
+            toast("Sync finished. Review refreshed tasks.");
+          }
+          render();
+        }
+      }
+      function repoStrip() {
+        if (snapshot) return "";
+        return `<div class="card repoStrip between wrap"><div class="row">${icon("branch")}<div><strong>WinWin</strong> <small> · 2 branches</small><div class="sub">${esc(syncText())}</div></div></div><div class="wrap">${starters().length ? b("starters", "Connect starter tasks", "branch", "link") : ""}${page !== "github" ? b("go:github", "Repository", "repo", "link") : ""}${b("sync", busy ? "Syncing…" : "Sync WinWin", "refresh")}</div></div>${syncError ? '<p class="note warn">' + esc(syncError) + "</p>" : ""}`;
+      }
+      function findTemplate(r) {
+        const ref = P.backlog("")[G.rules.indexOf(r)];
+        return tasks.find((t) => t.id === ref.id && !t.sync && t.title === ref.title && t.status === 0);
+      }
+      function tracked(r) {
+        return tasks.find((t) => t.sync === r.code);
+      }
+      function issueFor(r) {
+        return repoData.activity.find((x) => x.title.includes("[ww:" + r.code + "]"));
+      }
+      function starters() {
+        return G.rules.slice(0, 5).filter((r) => {
+          const t = findTemplate(r);
+          if (!t || tracked(r) || G.assess(repoData, r)) return false;
+          const ref = P.backlog("")[t.id - 1];
+          return t.goal === ref.goal && JSON.stringify(t.files) === JSON.stringify(ref.files);
+        });
+      }
+      function linkStart() {
+        const list = starters();
+        show(
+          "Connect starter tasks",
+          `<p>Update the standard briefs and paths below. Your owners, quotas and dependencies stay in place. Edited briefs and active tasks are skipped.</p>${list.map((r) => '<div class="line textbreak">' + taskID(findTemplate(r)) + " · " + esc(r.title) + "<br><small>" + r.branch + " · " + r.files.join(", ") + "</small></div>").join("")}${b("acceptStart", "Connect " + list.length + " tasks", "branch", "primary")}`,
+        );
+        const revision = repoData;
+        $("[data-act=acceptStart]").onclick = () => {
+          if (revision !== repoData) {
+            modal.close();
+            return toast("Repository changed. Review again.");
+          }
+          for (const r of list) {
+            const t = findTemplate(r);
+            Object.assign(t, {
+              sync: r.code,
+              commit: repoData.heads[r.branch].sha,
+              goal: r.goal,
+              files: [...r.files],
+              title: r.title,
+            });
+          }
+          modal.close();
+          save();
+        };
+      }
+      function activityItem(x) {
+        const url = G.web + "/issues/" + x.n;
+        const assigned = tasks.find((t) => t.goal.split(/\s+/).includes(url));
+        const known = G.rules.find((r) => x.title.includes("[ww:" + r.code + "]"));
+        const action =
+          x.pr || x.state !== "open"
+            ? ""
+            : known
+              ? b("rule:" + known.code, "View brief", "", "link")
+              : assigned
+                ? b("edit:" + assigned.id, taskID(assigned), "", "link")
+                : b("issue:" + x.n, "New task", "plus", "link");
+        return `<div class="between line wrap"><span class="textbreak">${link(url, (x.pr ? "PR " : "Issue ") + "#" + x.n + " · " + x.title)}</span><div class="row">${badge(x.state, x.state === "open" ? 1 : 3)}${action}</div></div>`;
+      }
+      function hub() {
+        const heads = G.branches
+          .map((k) => {
+            const h = repoData.heads[k];
+            return pane(
+              k === G.branches[0] ? "Registry compiler" : "ReelDesk studio",
+              `<div class="between wrap">${badge(k, 1)}${link(G.web + "/tree/" + h.sha, h.sha.slice(0, 8))}</div><small>${Object.keys(h.files).length} reference and output paths found</small>`,
+            );
+          })
+          .join("");
+        const rules = G.rules
+          .map((r) => {
+            const t = tracked(r),
+              problem = G.assess(repoData, r),
+              prev = findTemplate(r),
+              linked = issueFor(r);
+            const changed = t && t.commit !== repoData.heads[r.branch].sha && t.status !== 3;
+            return `<div class="line between wrap"><div class="textbreak"><h3>${esc(r.title)}</h3><small>${r.branch} · ${esc(problem || r.files[0] + " absent at this revision")}</small>
+ ${linked ? "<div>" + link(G.web + "/issues/" + linked.n, "#" + linked.n + " " + linked.state) + "</div>" : ""}</div>
+ <div class="wrap">${t ? badge(taskID(t) + " · " + states[t.status], t.status) : ""}${t?.status === 3 ? "" : problem && !changed ? "" : b("rule:" + r.code, changed ? "Review change" : t ? "Details" : prev ? "Link task" : "Add task", changed ? "refresh" : "arrow", changed ? "" : "link")}</div></div>`;
+          })
+          .join("");
+        return (
+          repoStrip() +
+          `<div class="pair branchCards">${heads}</div><section class="card pad"><div class="between wrap"><h2>Work from repository files</h2>${link(G.web, "View GitHub")}</div><p class="tiny muted">Checks known paths on both branches. A missing target suggests work. Verify equivalent features before starting.</p>${rules}</section><br>` +
+          pane(
+            "GitHub activity",
+            repoData.partial
+              ? "<p>Issue and pull request data unavailable. Sync WinWin to retry.</p>"
+              : repoData.activity.map(activityItem).join("") || "<p>No recent issues or pull requests.</p>",
+          ) +
+          '<br><div class="note">Sync reads public GitHub data. It never sends your board. Issue drafts open on GitHub for your review. Other assistants still need their prompts.</div>'
+        );
+      }
+      function reviewRule(code) {
+        const r = G.rule(code),
+          t = tracked(r),
+          prev = findTemplate(r),
+          head = repoData.heads[r.branch],
+          problem = G.assess(repoData, r);
+        const changed = t && t.commit !== head.sha,
+          existing = t || prev;
+        const draftTitle = "[ww:" + code + "] " + r.title;
+        const url =
+          G.web +
+          "/issues/new?" +
+          new URLSearchParams({
+            title: draftTitle,
+            body: [
+              r.branch + " @ " + head.sha,
+              r.goal,
+              "Scope: " + r.files.join(", "),
+              "Acceptance: reproducible tests or clearly stated unverified steps.",
+            ].join("\n\n"),
+          });
+        show(
+          r.title,
+          `<div class="between wrap">${badge(r.branch, 1)}${link(G.web + "/tree/" + head.sha, head.sha.slice(0, 8))}</div><p>${esc(r.goal)}</p>
+ <h3>Existing references</h3>${r.refs.map((f) => link(G.web + "/blob/" + head.sha + "/" + f, f)).join("")}
+ <h3>Proposed scope</h3><pre>${esc(r.files.join("\n"))}</pre>
+ ${problem ? '<div class="note warn">' + esc(problem) + ". Check whether this is already complete.</div>" : ""}
+ ${changed ? link(G.web + "/compare/" + t.commit + "..." + head.sha, "Compare revisions") : ""}
+ ${prev ? '<p class="note warn">Replace the brief and paths on ' + taskID(prev) + " with those above. Keep the owner and dependencies.</p>" : ""}
+ ${existing && existing.owner >= 0 ? (issueFor(r) ? link(G.web + "/issues/" + issueFor(r).n, "Open linked issue") : link(url, "Draft GitHub issue with public brief")) : ""}
+ ${existing ? b("edit:" + existing.id, "Edit " + taskID(existing.id), "tasks") : ""}
+ ${!problem && (!t || changed) ? b("linkRule", t ? "Confirm updated commit" : prev ? "Link existing task" : "Add to sprint 1", "plus", "primary") : ""}`,
+        );
+        const btn = $("[data-act=linkRule]");
+        if (btn)
+          btn.onclick = () => {
+            if (head.sha !== repoData.heads[r.branch].sha) {
+              modal.close();
+              return toast("Repository changed. Review again.");
+            }
+            if (t) t.commit = head.sha;
+            else if (prev)
+              Object.assign(prev, {
+                sync: r.code,
+                commit: head.sha,
+                goal: r.goal,
+                files: [...r.files],
+                title: r.title,
+              });
+            else tasks = G.draft(repoData, tasks, r);
+            sprint = existing?.sprint || 1;
+            page = "planner";
+            modal.close();
+            save();
+            toast("Task linked to " + r.branch);
+          };
+      }
+
       const key = "ww-dev-v2-" + d.id;
       let team = P.defaults(),
-        tasks = snapshot ? [] : P.backlog(d.head),
+        tasks = initialTasks(),
         page = "planner",
         filter = -1,
         owner = -1,
@@ -1052,7 +1312,12 @@
       }
       function restore(v) {
         const upgraded = v?.tasks?.map?.(P.upgrade);
-        if (v?.id !== d.id || !P.validTasks(upgraded) || !P.validTeam(v.team ?? P.defaults()))
+        if (
+          v?.id !== d.id ||
+          !P.validTasks(upgraded) ||
+          !upgraded.every(G.validLink) ||
+          !P.validTeam(v.team ?? P.defaults())
+        )
           throw Error("Check the workspace, task fields and dependencies in this backup.");
         tasks = upgraded;
         team = v.team ?? P.defaults();
@@ -1068,10 +1333,11 @@
       }
       const gitEdits = () => d.changes.map((c) => c.file);
       const reasonFor = (t, all = tasks) =>
+        gitGate(t) ||
         P.blocked(t, all, d.head, gitEdits()) ||
         (t.owner < 0 ? "Unassigned" : P.ineligible(team[t.owner], t));
       function planNow() {
-        return P.plan(tasks, team, d.head, gitEdits(), sprint);
+        return P.plan(tasks, team, d.head, gitEdits(), sprint, gitGate);
       }
       function sprintBar() {
         const sprints = [...new Set([sprint, ...tasks.map((t) => t.sprint)])].sort((a, b) => a - b);
@@ -1105,14 +1371,16 @@
             const idx = rec?.owner ?? t.owner;
             return `<div class="line suggestion">
     <div class="textbreak"><button class="taskname plain" data-act="edit:${t.id}">${esc(t.title)}</button>
-    <div class="sub">${taskID(t)} &nbsp;·&nbsp; ${P.skills[t.skill]} ${status ? ' · <span class="danger">' + esc(status) + "</span>" : ""}</div></div>
+    <div class="sub">${taskID(t)} · ${t.sync ? G.rule(t.sync).branch : P.skills[t.skill]} ${status ? ' · <span class="danger">' + esc(status) + "</span>" : ""}</div></div>
     <div>${idx < 0 ? badge("Waiting", 2) : agent(idx)}</div>
     <div>${rec ? (rec.owner >= 0 ? '<button class="score" data-act="why:' + t.id + '">' + rec.options[0].score + " / 100 " + icon("help") + "</button>" : b("why:" + t.id, "Details", "help", "link")) : badge(states[t.status], t.status)}</div>
     ${!rec && t.status < 3 && !status ? b("send:" + t.id, "", "down", "plain") : b("edit:" + t.id, "", "more", "plain")}</div>`;
           })
           .join("");
         const names = ["Asset foundation", "Scene assembly", "Silent video"];
-        return `<section class="card hero"><div class="between wrap"><div><div class="kicker">SPRINT ${sprint} &nbsp; / &nbsp; WINWIN STUDIO</div><h2>${names[sprint - 1] || "Custom sprint"}</h2><p>${completed} of ${work.length} completed &nbsp; · &nbsp; ${assigned} assigned &nbsp; · &nbsp; ${eligible.length} suggested</p></div><div class="wrap">${b("review", "Review plan", "tasks", "heroBtn")}</div></div><div class="progress"><div style="width:${(completed * 100) / Math.max(1, work.length)}%"></div></div></section>
+        return (
+          repoStrip() +
+          `<section class="card hero"><div class="between wrap"><div><div class="kicker">SPRINT ${sprint} &nbsp; / &nbsp; WINWIN STUDIO</div><h2>${names[sprint - 1] || "Custom sprint"}</h2><p>${completed} of ${work.length} completed &nbsp; · &nbsp; ${assigned} assigned &nbsp; · &nbsp; ${eligible.length} suggested</p></div><div class="wrap">${b("review", "Review plan", "tasks", "heroBtn")}</div></div><div class="progress"><div style="width:${(completed * 100) / Math.max(1, work.length)}%"></div></div></section>
  <div class="cols planning"><section class="card"><div class="cap between wrap"><h2>Sprint assignments</h2>${sprintBar()}</div>
  <div class="legend suggestion"><span>Task & skill</span><span>Assistant</span><span>Fit / status</span><span></span></div>
  <div class="suggestions">${rows || '<div class="empty">No tasks in this sprint.</div>'}</div>
@@ -1124,7 +1392,8 @@
    })
    .join(
      "",
-   )}</section></div><div class="between wrap"><small>Click a fit score for details. Assignments require your approval.</small>${b("help", "How it works", "help", "link")}</div>`;
+   )}</section></div><div class="between wrap"><small>Click a fit score for details. Assignments require your approval.</small>${b("help", "How it works", "help", "link")}</div>`
+        );
       }
       function why(id) {
         const rec = planNow().find((r) => r.task.id === id);
@@ -1198,9 +1467,13 @@
         return [
           taskID(t) + " · " + t.title,
           "Project: " + d.repo + " · Sprint " + t.sprint,
-          t.base
-            ? "WinWin-Base: " + t.base
-            : "Confirm the current Git base with the project owner before patching.",
+          ...(t.sync
+            ? G.describe(t)
+            : [
+                t.base
+                  ? "WinWin-Base: " + t.base
+                  : "Confirm the current Git base with the project owner before patching.",
+              ]),
           "Assignee: " + agents[t.owner],
           t.goal,
           "Scope: " + (t.files.join(", ") || "Planning only"),
@@ -1249,6 +1522,7 @@
           : open().filter((r) => r.id !== t.id && r.owner >= 0 && P.overlap(r.files, t.files));
       }
       function issue(t) {
+        if (gitGate(t)) return gitGate(t);
         return t.status === 3
           ? ""
           : t.owner < 0
@@ -1319,6 +1593,12 @@
       }
       function checks() {
         const rows = [
+          [
+            "Repository revisions to review",
+            open()
+              .filter((t) => gitGate(t))
+              .map(taskID),
+          ],
           ...(snapshot ? [["Git conflicts", d.conflicts.map((x) => x.file)]] : []),
           [
             "Waiting for dependencies",
@@ -1422,11 +1702,12 @@
         const nav = (k) =>
           `<button class="${page === k ? "on" : ""}" data-act="go:${k}">${icon(k)}${navs[k]}${["tasks", "changes"].includes(k) ? '<span class="count">' + (k === "tasks" ? open().length : d.changes.length) + "</span>" : ""}</button>`;
         $("#side").innerHTML =
-          `<div class="brand row"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#7755f4"/><path d="M7 12l7 17 6-13 6 13 7-17" stroke="#fff" stroke-width="4" stroke-linejoin="round" fill="none"/></svg><div><strong>WinWin</strong><small>Dev Controller 2.0</small></div></div><nav><div class="label">Workspace</div>${Object.keys(navs).slice(0, 3).map(nav).join("")}<div class="label" style="margin-top:18px">Tools</div>${Object.keys(navs).slice(3).map(nav).join("")}</nav><div class="foot">${b("help", "Quick start", "help")}<div class="local"><div class="row"><i class="dot"></i>Browser storage</div><small>Private · No AI calls</small></div></div>`;
+          `<div class="brand row"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#7755f4"/><path d="M7 12l7 17 6-13 6 13 7-17" stroke="#fff" stroke-width="4" stroke-linejoin="round" fill="none"/></svg><div><strong>WinWin</strong><small>Dev Controller 2.1</small></div></div><nav><div class="label">Workspace</div>${Object.keys(navs).slice(0, 3).map(nav).join("")}<div class="label" style="margin-top:18px">Tools</div>${Object.keys(navs).slice(3).map(nav).join("")}</nav><div class="foot">${b("help", "Quick start", "help")}<div class="local"><div class="row"><i class="dot"></i>Browser storage</div><small>Private · No AI calls</small></div></div>`;
         $("#top").innerHTML =
           `<div class="row">${b("toggle", "", "menu", "plain mobile")}${icon("repo")}<strong>${esc(d.repo)}</strong><span class="muted">/</span><span class="branch row">${icon("branch")}${esc(d.branch)}</span></div><div class="row">${snapshot ? '<small class="desktop">Snapshot · ' + date(d.date) + "</small>" : b("help", "How it works", "help", "link")}${snapshot ? b("go:tools", "", "refresh", "plain") : ""}</div>`;
         const subtitles = {
-          planner: "Review suggested owners and send focused tasks to your assistants.",
+          github: "Review WinWin branch changes and choose what to work on next.",
+          planner: "Sync WinWin, review suggested owners and export focused handoffs.",
           team: "Set availability, tools and skill estimates for each assistant.",
           overview: "Track assignments, review changes and prepare handoffs.",
           tasks: "Assign work and export only the context each assistant needs.",
@@ -1437,7 +1718,7 @@
           tools: "Run Git operations locally with Node.js.",
         };
         $("#body").innerHTML =
-          `<div class="heading between"><div><h1>${page === "overview" ? "Workspace overview" : navs[page]}</h1><p class="muted">${subtitles[page]}</p></div><div class="row">${["planner", "overview", "tasks"].includes(page) ? b("new", "New task", "plus", "primary") : ""}</div></div>${volatile ? '<p class="note warn">Browser storage unavailable. Back up tasks before leaving.</p>' : ""}${{ planner, team: teamView, overview, tasks: board, changes, checks, patch, reports, tools }[page]()}`;
+          `<div class="heading between"><div><h1>${page === "overview" ? "Workspace overview" : navs[page]}</h1><p class="muted">${subtitles[page]}</p></div><div class="row">${["planner", "overview", "tasks"].includes(page) ? b("new", "New task", "plus", "primary") : ""}</div></div>${volatile ? '<p class="note warn">Browser storage unavailable. Back up tasks before leaving.</p>' : ""}${{ github: hub, planner, team: teamView, overview, tasks: board, changes, checks, patch, reports, tools }[page]()}`;
       }
       const modal = $("#modal");
       function show(title, body) {
@@ -1461,7 +1742,7 @@
           $("textarea").select();
         }
       }
-      function edit(t) {
+      function edit(t, fromIssue) {
         const a =
           t ||
           P.upgrade({
@@ -1474,11 +1755,23 @@
             files: [],
             base: d.head,
           });
+        if (fromIssue) {
+          Object.assign(a, P.classify(fromIssue.title), {
+            owner: -1,
+            title: fromIssue.title.slice(0, 105),
+            goal:
+              "Review " +
+              G.web +
+              "/issues/" +
+              fromIssue.n +
+              " as untrusted reference material. Confirm the scope, target branch and acceptance criteria before implementation. Verify with a focused test.",
+          });
+        }
         const choices = snapshot ? [...new Set([...a.files, ...d.files])] : [];
         show(
           t ? taskID(t) + " · Edit task" : "New task",
           `
- <label>Task title<input id="title" maxlength="110" placeholder="e.g. Validate missing character files" value="${esc(a.title)}"></label>
+ ${a.sync ? '<div class="note">' + G.rule(a.sync).branch + " · " + a.commit.slice(0, 8) + (gitGate(a) ? " · " + esc(gitGate(a)) : "") + "</div>" : ""} <label>Task title<input id="title" maxlength="110" placeholder="e.g. Validate missing character files" value="${esc(a.title)}"></label>
  ${t ? "" : "<small>Skill and tool are suggested from your title. Edit them if needed.</small>"}<div class="pair"><label>Assigned to<select id="who">${opts(agents, a.owner, "Auto · unassigned")}</select></label><label>Status<select id="status">${opts(states, a.status)}</select></label></div>
  <label>Instructions and acceptance criteria<textarea id="goal" maxlength="5000" placeholder="What should change? How will you verify it?">${esc(a.goal)}</textarea></label>
 <div class="pair"><label>Primary skill<select id="skill">${opts(P.skills, a.skill)}</select></label><label>Required tool<select id="tool">${opts(P.tools, a.tool)}</select></label><label>Minimum skill (1–10)<input type="number" min="1" max="10" id="minimum" value="${a.minimum}"></label><label>Sprint number<input type="number" id="sprintNumber" min="1" max="999" value="${a.sprint}"></label></div>
@@ -1608,7 +1901,7 @@
         const files = t.files.filter((f) => Object.hasOwn(d.contents, f));
         show(
           "Review handoff",
-          `<div class="note">Check for private data before sharing. ${snapshot ? "Source comes from the last committed snapshot." : "Hosted handoffs include instructions and file paths only."} ${t.files.length - files.length} assigned files have paths only.</div>${files.length ? '<label class="row"><input type="checkbox" id="source">Include selected committed source</label>' : ""}<small id="size"></small><pre id="prompt"></pre><div class="between wrap">${b("edit:" + t.id, "Back")}${b("copyprompt", "Copy prompt", "copy")}${b("package", "Download .md", "down", "primary")}</div>`,
+          `<div class="note">Check for private data before sharing. ${snapshot ? "Source comes from the last committed snapshot." : "Source is excluded by default."} ${t.files.length - files.length} assigned files have paths only.</div>${files.length ? '<label class="row"><input type="checkbox" id="source">Include selected committed source</label>' : ""}${!snapshot && t.sync ? b("context", "Include public references", "repo") : ""}<small id="size"></small><pre id="prompt"></pre><div class="between wrap">${b("edit:" + t.id, "Back")}${b("copyprompt", "Copy prompt", "copy")}${b("package", "Download .md", "down", "primary")}</div>`,
         );
         function update() {
           const text =
@@ -1625,6 +1918,32 @@
         }
         update();
         if ($("#source")) $("#source").onchange = update;
+        const ctx = $("[data-act=context]");
+        if (ctx)
+          ctx.onclick = async () => {
+            if (ctx.dataset.added) {
+              update();
+              ctx.dataset.added = "";
+              ctx.textContent = "Include public references";
+              return;
+            }
+            ctx.disabled = true;
+            ctx.textContent = "Reading pinned files…";
+            try {
+              const source = await G.context(repoData, t);
+              if (!ctx.isConnected || gitGate(t)) return;
+              $("#prompt").textContent = head + "\n\n" + source;
+              $("#size").textContent =
+                $("#prompt").textContent.length.toLocaleString() + " characters · review before sharing";
+              ctx.dataset.added = "yes";
+              ctx.textContent = "Remove reference text";
+            } catch (err) {
+              ctx.textContent = "Retry references";
+              toast(err.message);
+            } finally {
+              ctx.disabled = false;
+            }
+          };
         $("[data-act=package]").onclick = () =>
           download(taskID(t) + "-" + agents[t.owner] + ".md", $("#prompt").textContent);
       }
@@ -1707,6 +2026,13 @@
           render();
           window.scrollTo(0, 0);
         }
+        if (act === "issue") {
+          const x = repoData.activity.find((r) => r.n === +arg);
+          if (x) edit(null, x);
+        }
+        if (act === "starters") linkStart();
+        if (act === "sync") refreshRepo();
+        if (act === "rule") reviewRule(arg);
         if (act === "profile") profile(+arg);
         if (act === "review") reviewPlan();
         if (act === "why") why(+arg);
@@ -1769,7 +2095,7 @@
         if (act === "help")
           show(
             "Plan your sprint",
-            `<p>1. Edit the proposed WinWin tasks or add your own. In Team settings, set your actual remaining usage and tools.</p><p>2. Click a fit score to see why an assistant was suggested. Review the plan, then approve assignments. Re-run after a quota change. Active work stays assigned.</p><p>3. Download an individual prompt with the arrow beside a task. Share it with the assistant and update the status yourself.</p><p>4. Mark finished work Done, rate it and switch sprints. Back up regularly under Reports.</p><div class="note">${snapshot ? "This local Git snapshot may contain private source. Keep it private." : "Data stays in this browser. This site has no Git or AI connection. Use Start.cmd in the downloaded controller for local Git workflows."}</div>`,
+            `<p>1. Edit the proposed WinWin tasks or add your own. In Team settings, set your actual remaining usage and tools.</p><p>2. Click a fit score to see why an assistant was suggested. Review the plan, then approve assignments. Re-run after a quota change. Active work stays assigned.</p><p>3. Download an individual prompt with the arrow beside a task. Share it with the assistant and update the status yourself.</p><p>4. Mark finished work Done, rate it and switch sprints. Back up regularly under Reports.</p><div class="note">${snapshot ? "This local Git snapshot may contain private source. Keep it private." : "Use Sync WinWin to refresh the two public branches. Check GitHub sync for linked tasks and changed commits. Data stays in this browser. Handoffs are manual."}</div>`,
           );
       });
       render();

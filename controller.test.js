@@ -11,7 +11,13 @@ function fixture(t) {
   const repo = path.join(root, "My project");
   fs.mkdirSync(repo);
   fs.mkdirSync(path.join(root, "site"));
-  for (const name of ["controller.js", "site/index.html", "site/allocator.js", "package.json"])
+  for (const name of [
+    "controller.js",
+    "site/index.html",
+    "site/allocator.js",
+    "site/github.js",
+    "package.json",
+  ])
     fs.copyFileSync(new URL(name, import.meta.url), path.join(root, name));
   const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
   const cli = (...args) =>

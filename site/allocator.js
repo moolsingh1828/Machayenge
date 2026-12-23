@@ -160,7 +160,7 @@ globalThis.WinWinPlanner = (() => {
       })
       .sort((a, b) => b.score - a.score || a.i - b.i);
   }
-  function plan(tasks, team, base, edits = [], sprint = 0) {
+  function plan(tasks, team, base, edits = [], sprint = 0, gate = () => "") {
     if (!validTasks(tasks) || !validTeam(team)) throw Error("Invalid configuration or dependency cycle.");
     const pending = tasks.filter(
       (t) => !t.status && (!sprint || t.sprint === sprint) && (t.owner < 0 || ineligible(team[t.owner], t)),
@@ -174,7 +174,7 @@ globalThis.WinWinPlanner = (() => {
       .map((t) => {
         const options = rank(t, rows, team),
           winner = options.find((x) => !x.reason);
-        const reason = blocked(t, rows, base, edits) || (!winner ? "No eligible assistant" : "");
+        const reason = gate(t) || blocked(t, rows, base, edits) || (!winner ? "No eligible assistant" : "");
         const owner = reason ? -1 : winner.i;
         if (owner >= 0) rows.find((r) => r.id === t.id).owner = owner;
         return { task: t, owner, reason, options };

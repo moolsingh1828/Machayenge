@@ -1,4 +1,4 @@
-# WinWin Dev Controller 2.0
+# WinWin Dev Controller 2.1
 
 A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A separate local mode adds Git snapshots and patch checks. All planning runs in plain JavaScript, with no model calls or API keys.
 
@@ -6,14 +6,24 @@ A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A se
 
 ## Deploy the planner
 
-Choose the **main** branch of [Machayenge](https://github.com/moolsingh1828/Machayenge), a static site with no framework, no build command and **site** as the publish directory relative to repository root. If your host requires a build command, use `node --version`. A manual upload needs only the contents of `site/`. The two public files are `index.html` and `allocator.js`. No environment variables are needed. Never publish the generated `local/` directory or a Git snapshot.
+Choose the **main** branch of [Machayenge](https://github.com/moolsingh1828/Machayenge), a static site with no framework, no build command and **site** as the publish directory relative to repository root. If your host requires a build command, use `node --version`. A manual upload needs only the contents of `site/`. Publish all three public files including `github.js`. No environment variables are needed. Never publish the generated `local/` directory or a Git snapshot.
 
 Open the deployment in a desktop or mobile browser. Each browser profile and origin stores an independent board. Hosting serves the same application to multiple visitors. It does not synchronize task changes or quotas between them. Keep one editing tab open. Use Reports to back up your board regularly.
+
+## Coordinate work with WinWin
+
+1. Choose **Sync WinWin** to read the public studio and compiler branches, watched file paths and recent GitHub issues and pull requests. The banner distinguishes bundled reference data from a live sync. No credentials or local task data are sent. A first sync uses up to five public API reads, then three if branch heads are unchanged. If a branch lookup fails the previous snapshot is retained. A partial activity failure is reported separately.
+2. Existing boards can use **Connect starter tasks** to link matching Ready starter briefs after review. Edited or active tasks are left alone. Under **GitHub sync**, inspect path-based suggestions and open issues. New task opens an editable draft. Confirm branches and scope before assigning. These checks cannot tell whether a feature already exists elsewhere.
+3. A changed branch blocks linked handoffs until you review the GitHub comparison and confirm the new commit. If a target file now exists, inspect it and retire the task or create a separate follow-up. A GitHub issue being closed never marks a task complete automatically.
+4. Once assigned, download a per-assistant brief. It includes the branch, exact commit, allowed files and reference links. **Include public references** fetches selected GitHub blobs only when clicked. Large reference files are excerpted. Read the result before sharing. The combined export includes links only.
+5. Under **GitHub sync → Details**, use the GitHub issue draft link to coordinate in public. It sends only the standard project brief to GitHub when you open the link. Review and submit it yourself. Keep the [ww:...] tag to match future activity. No private instructions are prefilled. Assistant messages, GitHub edits and board status changes remain manual.
+
+The hosted planner syncs public project information on demand. It never mirrors private browser state or communicates directly with AI accounts. Offline Git snapshots retain a restrictive network policy. Transferred GitHub tasks require the correct matching checkout and base before export.
 
 ## First sprint
 
 1. Open **Team settings**. Set each assistant’s available tools, quota remaining, concurrent task limit, and skill ratings. Initial values are estimates, including 100% remaining quota and one slot per assistant.
-2. **Sprint planner** includes 12 proposed WinWin tasks across three sprints. They are a starting plan, not a scan of the studio repository. Edit paths and acceptance criteria as needed. New task titles suggest a skill and tool using keyword rules. You can change both.
+2. **Sprint planner** includes 12 proposed WinWin tasks across three sprints. The first five tasks use a bundled WinWin snapshot. Additional sprints are suggested templates. Edit paths and acceptance criteria as needed. New task titles suggest a skill and tool using keyword rules. You can change both.
 3. Click a score to see all five candidates, exclusions and factor contributions. **Review plan** shows the batch before approval. Leave a task on Auto to request a suggestion. Saving a specific owner manually is an override.
 4. Approve the plan. Click the download icon beside an assignment to review, copy or save one prompt. **Export approved** creates a Markdown file with eligible assignments in this sprint. Share each section manually. The website cannot send work to assistants or read your Git checkout.
 5. Update statuses and rate completed work from one to five. Switch sprints to check what unlocked. Updating an assistant’s quota to zero proposes moving their Ready work. In-progress and review work stays assigned. The review dialog discloses any owners to release if no replacement fits.

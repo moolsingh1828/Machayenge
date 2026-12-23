@@ -206,6 +206,11 @@ function main() {
       '<script src="allocator.js"></script>',
       () => "<script>" + fs.readFileSync(path.join(base, "site", "allocator.js"), "utf8") + "</script>",
     )
+    .replace(
+      '<script src="github.js"></script>',
+      () => "<script>" + fs.readFileSync(path.join(base, "site", "github.js"), "utf8") + "</script>",
+    )
+    .replace("connect-src https://api.github.com", "connect-src 'none'")
     .replace('{"data":null}', () =>
       JSON.stringify({ data: { ...data, contents } }).replace(
         /[<>"'\\]/g,
