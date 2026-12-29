@@ -14,6 +14,12 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Draft one JavaScript file
+
+Edit the plan in the review box. Specify one module, its inputs, exports and tests. Enter a simple filename such as `validateLogin.js` and click **Approve plan and draft file**. The selected model receives your edited plan, filename and original brief. It cannot read your repository. The studio checks ES module syntax with Node, stores successful drafts as JSON alongside the original plan, and offers a manual download. Review and test the source before using it. Syntax checks do not verify correctness or security.
+
+The original plan remains unchanged. Keep a copy of edits before refreshing. Repeat a request with the same plan, model, task and filename to reuse its code draft. JSX and TypeScript are currently unsupported.
+
 This local tool has a separate cache from the command-line runner. It does not update the hosted board, verify approval, edit your project or publish results.
 
 ## Local sprint runner (optional)
