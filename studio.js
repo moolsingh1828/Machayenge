@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
@@ -33,21 +33,45 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
       return models;
     }
     if (route === "/preview") return parseSprint(data.text);
-    if (route !== "/draft") throw Error("Unknown action");
+    const coding = route === "/code";
+    if (!coding && route !== "/draft") throw Error("Unknown action");
     const target = catalog.get(data.key);
     if (!target) throw Error("Refresh models and select a local model.");
     const tasks = parseSprint(data.brief);
     if (tasks.length !== 1) throw Error("Select one task");
     const task = tasks[0];
     const { model, port } = target;
-    const id = createHash("sha256").update(JSON.stringify(["plan-v1", data.key, task.brief])).digest("hex");
+    const hash = parts => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+    const planId = hash(["plan-v1", data.key, task.brief]);
+    let id = planId;
+    if (coding) {
+      if (!fs.existsSync(path.join(root, planId + ".json"))) throw Error("Generate a plan with this model first.");
+      if (data.approved !== true || typeof data.plan !== "string" || !data.plan.trim())
+        throw Error("Review and approve a nonempty plan.");
+      if (typeof data.filename !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]{0,70}\.(?:js|mjs)$/.test(data.filename))
+        throw Error("Choose one JavaScript file name, such as validateLogin.js");
+      id = hash(["code-v1", planId, data.plan, data.filename]);
+    }
     const file = path.join(root, id + ".json");
     if (fs.existsSync(file)) return { ...JSON.parse(fs.readFileSync(file, "utf8")), cached: true };
     if (active.has(port)) throw Error("Server busy. Retry after the current task finishes.");
     active.add(port);
     try {
-      const plan = await generate(task.brief, model, request, port);
-      const review = { ...task, model, port, plan, status: "needs-review", saved: new Date().toISOString() };
+      const review = { ...task, model, port, status: "needs-review", saved: new Date().toISOString() };
+      if (coding) {
+        const { plan, filename } = data;
+        const prompt = "Write only the requested JavaScript ES module. Use the reviewed plan as the specification. The original brief is background only. Return raw source without Markdown, JSX or explanations. Never embed secrets. You cannot inspect files or run tests.";
+        const answer = await generate(JSON.stringify({ filename, plan, background: task.brief }), model, request, port, prompt);
+        const source = answer.trim().replace(/^```(?:javascript|js|mjs)?\s*\n([\s\S]*?)\n```$/i, "$1").trim();
+        if (!source) throw Error("The model returned no code.");
+        const check = spawnSync(process.execPath, ["--input-type=module", "--check"], {
+          input: source, encoding: "utf8", timeout: 15000, windowsHide: true
+        });
+        if (check.status !== 0) throw Error("JavaScript syntax check failed. Refine the plan and retry.");
+        Object.assign(review, { plan, filename, source, planId });
+      } else {
+        review.plan = await generate(task.brief, model, request, port);
+      }
       fs.mkdirSync(root, { recursive: true, mode: 0o700 });
       const temp = file + "." + randomUUID();
       fs.writeFileSync(temp, JSON.stringify(review, null, 2), { mode: 0o600, flag: "wx" });
