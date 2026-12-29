@@ -4,6 +4,18 @@ A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A se
 
 ![Sprint planner with suggested owners](overview.webp)
 
+## Local studio
+
+With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node studio.js` and open the printed local address. Keep the terminal open. Ctrl+C stops the server.
+
+1. Enter one requirement or import the Markdown file from **Export approved**. Preview works without an AI model.
+2. Start Ollama with a downloaded model and click **Refresh models**. The studio checks OpenAI-compatible servers on 127.0.0.1 ports 11434 and 1234 using /v1/models. Only use servers and models you trust with the full brief. Local servers may forward requests.
+3. Check the model beside each task. An exact model ID matching the assignee is preferred, otherwise the first available model is selected. Planner labels do not connect to vendor accounts.
+4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
+5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
+
+This local tool has a separate cache from the command-line runner. It does not update the hosted board, verify approval, edit your project or publish results.
+
 ## Local sprint runner (optional)
 
 Use **Export approved → Download .md** and review the file. Keep it outside your checkout. From the controller directory, preview the queue with Node 22.12 or later.
