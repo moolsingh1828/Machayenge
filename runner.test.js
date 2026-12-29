@@ -154,3 +154,30 @@ test("code uses edited plan, checks syntax without execution and caches per revi
   await send("code", {...body, plan:"updated"});
   assert.equal(prompts.length, 4);
 });
+
+import { runCheck } from "./check-login.js";
+
+test("login checker requires review and skips repair for passing modules", async () => {
+  const sample = "examples/validateLogin.mjs";
+  await assert.rejects(runCheck([sample], assert.fail, quiet), /trusted/);
+  assert.equal(await runCheck(["--reviewed",sample,"--repair","test"], assert.fail, quiet), true);
+});
+
+test("repair reports failures, preserves originals and never runs or replaces its draft", async t => {
+  const file = fixture(t);
+  const original = "export function validateLogin() { return false; }";
+  fs.writeFileSync(file, original);
+  const args = ["--reviewed",file,"--repair","test"];
+  const draft = "throw Error('Do not run');";
+  const worker = async input => {
+    const {source, failures} = JSON.parse(input);
+    assert.equal(source, original);
+    assert.ok(failures.some(f => f.name === "validateLogin" && f.expected));
+    return draft;
+  };
+  await assert.rejects(runCheck(args, async () => "const =", quiet), /Invalid repair/);
+  assert.equal(await runCheck(args, worker, quiet), false);
+  assert.equal(fs.readFileSync(file, "utf8"), original);
+  assert.equal(fs.readFileSync(file + ".fixed.mjs", "utf8").trim(), draft);
+  await assert.rejects(runCheck(args, assert.fail, quiet), /existing draft/);
+});
