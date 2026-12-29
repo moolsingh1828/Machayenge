@@ -22,6 +22,25 @@ The original plan remains unchanged. Keep a copy of edits before refreshing. Rep
 
 This local tool has a separate cache from the command-line runner. It does not update the hosted board, verify approval, edit your project or publish results.
 
+## Check a login validator on Windows
+
+This optional command checks 17 examples for three named exports in a standalone JavaScript module. The example contract requires an email with a dotted domain and a nonblank password of at least eight characters. Run from the Machayenge folder.
+
+```cmd
+node check-login.js --reviewed examples\validateLogin.mjs
+```
+
+Only use --reviewed after reading and trusting the entire module. The checker executes the file with your user privileges. A separate process and timeout do not sandbox code. Never run an unreviewed model response.
+
+For a trusted download, replace the path as needed. The second command requests a repair only when tests fail. It shares the entire module and failed examples with the selected Ollama model. Use a trusted local model with no secrets in the file.
+
+```cmd
+node check-login.js --reviewed "%USERPROFILE%\Downloads\validateLogin.js"
+node check-login.js --reviewed "%USERPROFILE%\Downloads\validateLogin.js" --repair qwen2.5-coder:3b
+```
+
+Inspect the new .fixed.mjs file next to the input. It is syntax checked only. To retest after review, run the first command with the new filename. Exit codes are 0 for all passing, 1 for failed tests even if a repair was drafted, and 2 for a checker or model error. The checker never overwrites the input or an existing repair.
+
 ## Local sprint runner (optional)
 
 Use **Export approved → Download .md** and review the file. Keep it outside your checkout. From the controller directory, preview the queue with Node 22.12 or later.
