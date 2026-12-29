@@ -1,8 +1,28 @@
 # WinWin Dev Controller 2.1
 
-A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A separate local mode adds Git snapshots and patch checks. All planning runs in plain JavaScript, with no model calls or API keys.
+A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A separate local mode adds Git snapshots and patch checks. Browser planning runs in plain JavaScript, with no model calls or API keys.
 
 ![Sprint planner with suggested owners](overview.webp)
+
+## Local sprint runner (optional)
+
+Use **Export approved → Download .md** and review the file. Keep it outside your checkout. From the controller directory, preview the queue with Node 22.12 or later.
+
+```powershell
+$file = "$HOME\Downloads\WinWin-sprint-1.md"
+node runner.js $file
+```
+
+Preview works offline without a model. To generate implementation plans and test suggestions, start a trusted local OpenAI-compatible chat server on 127.0.0.1 port 11434. Select an installed local model and verify the server does not forward requests externally. Replace MODEL with its exact name.
+
+```powershell
+node runner.js $file --run MODEL
+```
+
+This sends each section sequentially to the same model. Assignee names are labels. The runner trusts the file you select and cannot verify dashboard approval. It saves private briefs and unverified responses in review.json files inside a .results folder beside the export. It never executes responses, changes board status or applies patches.
+
+Repeat the command to retry failed tasks. Completed drafts are reused for identical briefs, instructions and model names. To regenerate a draft, move its review.json elsewhere. After an interrupted run, remove the reported running folder only after confirming the previous process has stopped.
+
 
 ## Deploy the planner
 
