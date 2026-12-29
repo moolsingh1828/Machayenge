@@ -116,3 +116,41 @@ test("studio allows concurrent servers but limits each to one active request", a
   } finally { finish.resolve(); }
   assert.equal((await first).status, 200);
 });
+
+test("code drafting requires a saved plan, approval and a single JS filename", async t => {
+  let calls = 0;
+  const send = await connect(t, async url => {
+    if (url.endsWith("/models")) return Response.json({data:[{id:"test"}]});
+    calls++;
+    return Response.json({choices:[{message:{content:"plan"}}]});
+  });
+  const [{key}] = await (await send("models")).json();
+  const body = {brief:one, key, approved:true, plan:"approved", filename:"login.js"};
+  assert.equal((await send("code", body)).status, 400);
+  await send("draft", body);
+  for (const change of [{approved:false},{plan:" "},{filename:"../login.js"},{filename:"bad.cmd"}])
+    assert.equal((await send("code", {...body, ...change})).status, 400);
+  assert.equal(calls, 1);
+});
+
+test("code uses edited plan, checks syntax without execution and caches per revision", async t => {
+  const prompts = [];
+  const send = await connect(t, async (url, opts) => {
+    if (url.endsWith("/models")) return Response.json({data:[{id:"test"}]});
+    const messages = JSON.parse(opts.body).messages;
+    prompts.push(messages[1].content);
+    const content = prompts.length === 1 ? "initial" : prompts.length === 2 ? "const =" :
+      "```js\nthrow Error('never run');\nexport const valid = true;\n```";
+    return Response.json({choices:[{message:{content}}]});
+  });
+  const [{key}] = await (await send("models")).json();
+  const body = {brief:one,key,approved:true,plan:"edited",filename:"login.js"};
+  await send("draft", body);
+  assert.equal((await send("code", body)).status, 400);
+  const draft = await (await send("code", body)).json();
+  assert.equal(JSON.parse(prompts[2]).plan, "edited");
+  assert.match(draft.source, /^throw/);
+  assert.equal((await (await send("code", body)).json()).cached, true);
+  await send("code", {...body, plan:"updated"});
+  assert.equal(prompts.length, 4);
+});
