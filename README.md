@@ -20,7 +20,19 @@ Edit the plan in the review box. Specify one module, its inputs, exports and tes
 
 The original plan remains unchanged. Keep a copy of edits before refreshing. Repeat a request with the same plan, model, task and filename to reuse its code draft. JSX and TypeScript are currently unsupported.
 
-This local tool has a separate cache from the command-line runner. It does not update the hosted board, verify approval, edit your project or publish results.
+### Propose files for a local project
+
+After reviewing a plan, choose **Generate multi-file proposal**. The selected localhost model receives the requirement and edited plan. The proposal is saved privately under `%USERPROFILE%\.machayenge\reviews`. The studio displays every returned path and complete file content as text. Generated HTML is shown as inert text. No proposal file is executed.
+
+Enter the absolute path of a separate existing project folder, choose **Check target folder**, and review every result. UNC and Windows device-namespace roots are refused. A drive letter can still refer to a mapped network share, and the studio does not verify the backing drive type. The check is read-only. To apply, choose **Apply reviewed files** and confirm the browser prompt. The server binds inspection to a fingerprint of the displayed proposal and the canonical target directory, then checks both again before writing. New parent folders can be created, while exclusive file creation refuses existing destinations.
+
+Paths must be relative and use forward slashes. Traversal, absolute paths, Windows device names, duplicate or conflicting paths, symlinks and junctions are blocked. Protected paths include `.git`, `node_modules`, `.machayenge`, `.ssh`, `.aws`, `.gnupg`, `.env*`, credential and secret files, and private-key files. Any existing target is blocked, including project configuration. The target path and project files are not sent to the model. The apply step does not run code or tests. Use only a trusted localhost model and review each file before approval.
+
+**Request file inventory (up to 200)** explicitly calls the existing `repository-index.js` metadata scanner for the selected project. It displays only excluded-filtered relative paths and byte sizes. No file contents are read for the inventory, and it is never included in model prompts or sent to the hosted planner. Use a stable project directory while requesting it. Directory changes and permission errors are reported without a partial inventory. Truncation is shown when the 200-file or traversal safety bound is reached.
+
+The server rechecks paths and uses exclusive creation, though portable Node path operations cannot make every parent-directory check atomic with file creation. A concurrent process changing the target tree could race the symlink checks and redirect a new file. Avoid applying while another process is changing that folder. If a filesystem error happens after creation starts, the studio reports paths created so far and leaves them for manual review and cleanup.
+
+This local tool has a separate cache from the command-line runner. It does not update the hosted board, verify dashboard approval or publish results. Project changes happen only through the reviewed local apply step above.
 
 ## Check a login validator on Windows
 

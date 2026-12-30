@@ -15,6 +15,7 @@ fieldset{margin:0;padding:0;border:0;min-width:0}h3{margin:0 0 8px;overflow-wrap
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 system-ui}
 summary{cursor:pointer;color:#224dc4}details{margin:12px 0}output{display:block;margin-top:12px;overflow-wrap:anywhere}
 input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px solid #bfcad9;border-radius:8px}
+.proposal-file{border-top:1px solid #e4e8ef;padding-top:10px;margin-top:12px}.proposal-file pre{background:#f6f8fb;padding:12px;border-radius:8px;overflow:auto}
 </style></head>
 <body><main>
 <header><strong>Machayenge</strong><small>● Local studio</small></header>
@@ -32,7 +33,7 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <button class="primary" id="run" hidden>Generate plans</button>
 </fieldset>
 <output id="progress" role="status"></output>
-<p>Use trusted local models only. Each selected server receives the full brief. Drafts stay in your user folder under .machayenge/reviews.</p>
+<p>Use trusted local models only. Each selected server receives the full brief. Private plans and proposals stay in your user folder under .machayenge/reviews.</p>
 </main>
 <script nonce="NONCE_VALUE">
 const $ = id => document.getElementById(id);
@@ -90,13 +91,88 @@ function showPlan(row, draft) {
   filename.setAttribute("aria-label", "JavaScript file name");
   const generate = add(box, "button", "Approve plan and draft file");
   generate.className = "primary";
+  const propose = add(box, "button", "Generate multi-file proposal");
   const status = add(box, "output", "");
   const source = add(box, "pre", "");
   const download = add(box, "button", "Download draft");
   download.hidden = true;
-  plan.oninput = filename.oninput = () => {
+  const proposalStatus = add(box, "output", "");
+  const proposalView = add(box, "div", "");
+  const projectPath = add(box, "input", "");
+  projectPath.placeholder = "C:\\Projects\\my-app";
+  projectPath.autocomplete = "off";
+  projectPath.setAttribute("aria-label", "Separate local project folder path");
+  add(box, "p", "Enter the full folder path of a project. The path and project files are not included in model requests. Inventory is shown locally and is never sent to a model or hosted site.");
+  const inventoryButton = add(box, "button", "Request file inventory (up to 200)");
+  const inventoryStatus = add(box, "output", "");
+  const inventoryView = add(box, "div", "");
+  const inspect = add(box, "button", "Check target folder");
+  const apply = add(box, "button", "Apply reviewed files");
+  apply.className = "primary";
+  inspect.hidden = apply.hidden = true;
+  apply.disabled = true;
+  let proposalId = "";
+  let proposalFingerprint = "";
+  let proposalFiles = [];
+  function resetProposal() {
+    proposalId = "";
+    proposalFingerprint = "";
+    proposalFiles = [];
+    proposalView.replaceChildren();
+    proposalStatus.textContent = "";
+    inspect.hidden = apply.hidden = true;
+    apply.disabled = true;
+  }
+  function renderProposal(proposal) {
+    proposalId = proposal.proposalId;
+    proposalFingerprint = proposal.proposalFingerprint;
+    proposalFiles = proposal.files;
+    proposalView.replaceChildren();
+    add(proposalView, "h3", "Review every proposed file");
+    add(proposalView, "p", "Read each path and full content below. Nothing has been written to the project.");
+    for (const file of proposalFiles) {
+      const card = add(proposalView, "section", "");
+      card.className = "proposal-file";
+      add(card, "h3", file.path);
+      add(card, "pre", file.content);
+      file.checkOutput = add(card, "output", "Target folder has not been checked.");
+    }
+    inspect.hidden = apply.hidden = false;
+    apply.disabled = true;
+    proposalStatus.textContent = (proposal.cached ? "Saved proposal" : "New proposal") + " · Review required";
+  }
+  plan.oninput = () => {
     download.hidden = true;
     status.textContent = source.textContent = "";
+    resetProposal();
+  };
+  filename.oninput = () => {
+    download.hidden = true;
+    status.textContent = source.textContent = "";
+  };
+  projectPath.oninput = () => {
+    apply.disabled = true;
+    inventoryView.replaceChildren();
+    inventoryStatus.textContent = "Target changed. Request the inventory again if needed.";
+    if (proposalFiles.length) {
+      proposalStatus.textContent = "Target changed. Check the selected folder again.";
+      for (const file of proposalFiles) file.checkOutput.textContent = "Target folder has not been checked.";
+    }
+  };
+  inventoryButton.onclick = async () => {
+    $("controls").disabled = true;
+    inventoryStatus.textContent = "Reading filtered file metadata…";
+    inventoryView.replaceChildren();
+    try {
+      const inventory = await api("inventory", { projectPath: projectPath.value });
+      for (const file of inventory.files)
+        add(inventoryView, "p", file.path + " · " + file.size + " bytes");
+      inventoryStatus.textContent = inventory.files.length + " files shown." +
+        (inventory.truncated ? " Truncated at 200 files or a traversal safety limit." : "");
+    } catch(e) {
+      inventoryStatus.textContent = "Inventory unavailable · " + e.message;
+      inventoryView.replaceChildren();
+    } finally { $("controls").disabled = false; }
   };
   generate.onclick = async () => {
     $("controls").disabled = true;
@@ -120,6 +196,44 @@ function showPlan(row, draft) {
       };
     } catch(e) { status.textContent = e.message; }
     finally { $("controls").disabled = false; }
+  };
+  propose.onclick = async () => {
+    $("controls").disabled = true;
+    resetProposal();
+    proposalStatus.textContent = "Generating a private proposal with the selected local model…";
+    try {
+      const proposal = await api("proposal", {
+        brief: row.task.brief, key: row.select.value, plan: plan.value
+      });
+      renderProposal(proposal);
+    } catch(e) { proposalStatus.textContent = e.message; }
+    finally { $("controls").disabled = false; }
+  };
+  inspect.onclick = async () => {
+    apply.disabled = true;
+    proposalStatus.textContent = "Checking paths and existing files…";
+    try {
+      const checked = await api("inspect", { proposalId, proposalFingerprint, projectPath: projectPath.value });
+      checked.files.forEach((file, index) => {
+        proposalFiles[index].checkOutput.textContent = file.ok ? "Ready to create" : "Blocked · " + file.reason;
+      });
+      proposalStatus.textContent = checked.ready ? "All paths are safe and all targets are new. Review the files, then choose Apply reviewed files." :
+        "Some paths cannot be applied. Review the blocked items above.";
+      apply.disabled = !checked.ready;
+    } catch(e) { proposalStatus.textContent = e.message; }
+  };
+  apply.onclick = async () => {
+    if (!proposalId || !confirm("Apply these reviewed files as new files in the selected project? Existing files will not be replaced.")) return;
+    apply.disabled = true;
+    proposalStatus.textContent = "Applying reviewed files…";
+    try {
+      const result = await api("apply", { proposalId, proposalFingerprint, projectPath: projectPath.value, approved: true });
+      proposalStatus.textContent = "Applied " + result.files.length + " new files to " + result.projectPath;
+      result.files.forEach((name, index) => { proposalFiles[index].checkOutput.textContent = "Applied"; });
+    } catch(e) {
+      proposalStatus.textContent = e.message;
+      apply.disabled = true;
+    }
   };
 }
 async function preview(text) {

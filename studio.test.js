@@ -1,0 +1,322 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { studio } from "./studio.js";
+
+const brief = "WW-901 · Local proposal\nProject: Local · Sprint 1\nAssignee: Local\nAdd a small page and helper module.\nScope: src/";
+
+async function fixture(t, files) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "machayenge-proposal-"));
+  const privateRoot = path.join(temp, "reviews");
+  const projectRoot = path.join(temp, "project");
+  fs.mkdirSync(projectRoot);
+  const calls = [];
+  const request = async (url, options = {}) => {
+    calls.push(url);
+    if (url.endsWith("/v1/models")) return Response.json({ data: [{ id: "test-local" }] });
+    if (url.endsWith("/v1/chat/completions"))
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ files }) } }] });
+    throw Error("Unexpected local model route " + url);
+  };
+  const server = studio(privateRoot, request);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const page = await (await fetch(origin)).text();
+  const token = page.match(/script nonce="([^"]+)"/)?.[1];
+  assert.ok(token);
+  const send = (route, data = {}) => fetch(origin + "/" + route, {
+    method: "POST", headers: { origin, "x-studio": token }, body: JSON.stringify(data)
+  });
+  const models = await (await send("models")).json();
+  return { send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
+}
+
+async function propose(app, plan = "Reviewed plan") {
+  const response = await app.send("proposal", { brief, key: app.key, plan });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+test("proposal preview is inert and approval is strict, proposal-bound, target-bound, and invalidated by preview changes", async t => {
+  const html = "<!doctype html><script>globalThis.proposalWasRun = true</script>";
+  const app = await fixture(t, [
+    { path: "src/helper.js", content: "export const ready = true;\n" },
+    { path: "index.html", content: html },
+  ]);
+  assert.match(app.page, /el\.textContent = text/);
+  assert.match(app.page, /add\(card, "pre", file\.content\)/);
+  assert.doesNotMatch(app.page, /innerHTML\s*=/);
+
+  const proposal = await propose(app);
+  assert.equal(proposal.files.length, 2);
+  assert.equal(proposal.files[1].content, html);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "src", "helper.js")));
+
+  const target = app.projectRoot;
+  const untyped = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target, approved: "true" });
+  assert.equal(untyped.status, 400);
+  const numeric = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target, approved: 1 });
+  assert.equal(numeric.status, 400);
+  const uninspected = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target, approved: true });
+  assert.equal(uninspected.status, 400);
+
+  const inspected = await (await app.send("inspect", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target })).json();
+  assert.equal(inspected.ready, true);
+  const otherTarget = path.join(app.temp, "other-project");
+  fs.mkdirSync(otherTarget);
+  const wrongTarget = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: otherTarget, approved: true });
+  assert.equal(wrongTarget.status, 400);
+  assert.ok(!fs.existsSync(path.join(target, "src", "helper.js")));
+
+  const changedPreview = await app.send("preview", { text: brief });
+  assert.equal(changedPreview.status, 200);
+  const invalidated = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target, approved: true });
+  assert.equal(invalidated.status, 400);
+  assert.ok(!fs.existsSync(path.join(target, "src", "helper.js")));
+
+  assert.equal((await app.send("inspect", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target })).status, 200);
+  const revised = await propose(app, "A separately reviewed plan");
+  assert.notEqual(revised.proposalId, proposal.proposalId);
+  const wrongProposal = await app.send("apply", { proposalId: revised.proposalId, proposalFingerprint: revised.proposalFingerprint, projectPath: target, approved: true });
+  assert.equal(wrongProposal.status, 400);
+  assert.ok(!fs.existsSync(path.join(target, "src", "helper.js")));
+
+  assert.equal((await app.send("inspect", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target })).status, 200);
+  const applied = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: target, approved: true });
+  assert.equal(applied.status, 200);
+  assert.deepEqual((await applied.json()).files, ["src/helper.js", "index.html"]);
+  assert.equal(fs.readFileSync(path.join(target, "index.html"), "utf8"), html);
+  assert.equal(fs.readFileSync(path.join(target, "src", "helper.js"), "utf8"), "export const ready = true;\n");
+});
+
+test("path preflight blocks traversal, Windows aliases, duplicates, and protected paths without partial writes", async t => {
+  const app = await fixture(t, [
+    { path: "safe/new.js", content: "export const newFile = true;" },
+    { path: "../escape.js", content: "outside" },
+    { path: "C:/escape.js", content: "outside" },
+    { path: "folder\\escape.js", content: "outside" },
+    { path: "NUL.txt", content: "device" },
+    { path: "COM1.log", content: "device" },
+    { path: "CONIN$", content: "device" },
+    { path: "CONOUT$.txt", content: "device" },
+    { path: "COM¹", content: "device" },
+    { path: "COM².log", content: "device" },
+    { path: "COM³.txt", content: "device" },
+    { path: "LPT¹", content: "device" },
+    { path: "LPT².csv", content: "device" },
+    { path: "LPT³.md", content: "device" },
+    { path: "COM¹ .txt", content: "device" },
+    { path: "src/Thing.js", content: "one" },
+    { path: "src/thing.js", content: "two" },
+    { path: ".env.local", content: "private" },
+    { path: ".git/config", content: "metadata" },
+    { path: "node_modules/pkg/index.js", content: "dependency" },
+  ]);
+  const proposal = await propose(app);
+  const checked = await (await app.send("inspect", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: app.projectRoot })).json();
+  assert.equal(checked.ready, false);
+  assert.equal(checked.files.find(file => file.path === "safe/new.js").ok, true);
+  assert.ok(checked.files.find(file => file.path === "../escape.js").reason);
+  assert.ok(checked.files.find(file => file.path === "C:/escape.js").reason);
+  assert.match(checked.files.find(file => file.path === "NUL.txt").reason, /device names/);
+  assert.match(checked.files.find(file => file.path === "COM1.log").reason, /device names/);
+  for (const name of ["CONIN$", "CONOUT$.txt", "COM¹", "COM².log", "COM³.txt", "LPT¹", "LPT².csv", "LPT³.md", "COM¹ .txt"])
+    assert.match(checked.files.find(file => file.path === name).reason, /device names/);
+  assert.match(checked.files.find(file => file.path === "src/Thing.js").reason, /Duplicate/);
+  assert.match(checked.files.find(file => file.path === "src/thing.js").reason, /Duplicate/);
+  assert.match(checked.files.find(file => file.path === ".env.local").reason, /protected/);
+
+  const applied = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: app.projectRoot, approved: true });
+  assert.equal(applied.status, 400);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "safe", "new.js")));
+  assert.ok(!fs.existsSync(path.join(app.temp, "escape.js")));
+});
+
+test("protected key paths and pre-existing destinations fail before any proposal file is written", async t => {
+  const app = await fixture(t, [
+    { path: "safe/new.js", content: "new" },
+    { path: "keys/private.pem", content: "private key" },
+    { path: "already.js", content: "replacement" },
+  ]);
+  fs.writeFileSync(path.join(app.projectRoot, "already.js"), "keep existing");
+  const proposal = await propose(app);
+  const checked = await (await app.send("inspect", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+  })).json();
+  assert.equal(checked.ready, false);
+  assert.match(checked.files.find(file => file.path === "keys/private.pem").reason, /protected/);
+  assert.match(checked.files.find(file => file.path === "already.js").reason, /already exists/);
+  const applied = await app.send("apply", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+    approved: true,
+  });
+  assert.equal(applied.status, 400);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "safe", "new.js")));
+  assert.equal(fs.readFileSync(path.join(app.projectRoot, "already.js"), "utf8"), "keep existing");
+});
+
+test("symlink or junction parents block the complete proposal before any file is written", async t => {
+  const app = await fixture(t, [
+    { path: "safe/new.js", content: "safe" },
+    { path: "linked/escape.js", content: "outside" },
+  ]);
+  const outside = path.join(app.temp, "outside");
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(app.projectRoot, "linked"), process.platform === "win32" ? "junction" : "dir");
+  const proposal = await propose(app);
+  const checked = await (await app.send("inspect", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: app.projectRoot })).json();
+  assert.equal(checked.ready, false);
+  assert.match(checked.files.find(file => file.path === "linked/escape.js").reason, /Symlink/);
+  const applied = await app.send("apply", { proposalId: proposal.proposalId, proposalFingerprint: proposal.proposalFingerprint, projectPath: app.projectRoot, approved: true });
+  assert.equal(applied.status, 400);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "safe", "new.js")));
+  assert.ok(!fs.existsSync(path.join(outside, "escape.js")));
+});
+
+test("inspection rejects a proposal changed in private storage before review", async t => {
+  const app = await fixture(t, [{ path: "src/reviewed.js", content: "export const reviewed = true;" }]);
+  const proposal = await propose(app);
+  const saved = path.join(app.privateRoot, proposal.proposalId + ".proposal.json");
+  const original = fs.readFileSync(saved, "utf8");
+  const tampered = JSON.parse(original);
+  tampered.files[0].content = "export const unseen = true;";
+  fs.writeFileSync(saved, JSON.stringify(tampered, null, 2));
+
+  const inspected = await app.send("inspect", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+  });
+  assert.equal(inspected.status, 400);
+  assert.match((await inspected.json()).error, /changed since preview/);
+  const applied = await app.send("apply", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+    approved: true,
+  });
+  assert.equal(applied.status, 400);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "src", "reviewed.js")));
+
+  fs.writeFileSync(saved, original);
+  const freshInspection = await app.send("inspect", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+  });
+  assert.equal(freshInspection.status, 200);
+  const changedAfterInspection = JSON.parse(original);
+  changedAfterInspection.files[0].content = "export const changedAfterInspection = true;";
+  fs.writeFileSync(saved, JSON.stringify(changedAfterInspection, null, 2));
+  const invalidatedApply = await app.send("apply", {
+    proposalId: proposal.proposalId,
+    proposalFingerprint: proposal.proposalFingerprint,
+    projectPath: app.projectRoot,
+    approved: true,
+  });
+  assert.equal(invalidatedApply.status, 400);
+  assert.match((await invalidatedApply.json()).error, /changed since preview/);
+  assert.ok(!fs.existsSync(path.join(app.projectRoot, "src", "reviewed.js")));
+});
+
+test("selected project roots reject UNC and Windows device namespaces", async t => {
+  const app = await fixture(t, [{ path: "new.js", content: "safe" }]);
+  const proposal = await propose(app);
+  for (const projectPath of ["\\\\server\\share", "\\\\.\\C:\\", "\\??\\C:\\project"]) {
+    const response = await app.send("inspect", {
+      proposalId: proposal.proposalId,
+      proposalFingerprint: proposal.proposalFingerprint,
+      projectPath,
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /UNC and Windows device paths/);
+  }
+});
+
+test("explicit inventory request shows only bounded filtered relative metadata", async t => {
+  const app = await fixture(t, []);
+  fs.mkdirSync(path.join(app.projectRoot, ".git"));
+  fs.writeFileSync(path.join(app.projectRoot, ".git", "config"), "secret");
+  fs.writeFileSync(path.join(app.projectRoot, ".env.local"), "secret");
+  fs.mkdirSync(path.join(app.projectRoot, "src"));
+  fs.writeFileSync(path.join(app.projectRoot, "src", "app.js"), "é");
+  for (let index = 0; index < 205; index++) {
+    const name = "z-file-" + String(index).padStart(3, "0") + ".txt";
+    fs.writeFileSync(path.join(app.projectRoot, name), "x".repeat(index % 4));
+  }
+  const requestsBefore = app.calls.length;
+  assert.ok(app.calls.every(url => url.endsWith("/v1/models")));
+  assert.match(app.page, /Request file inventory \(up to 200\)/);
+  assert.match(app.page, /add\(inventoryView, "p", file\.path \+ " · " \+ file\.size \+ " bytes"\)/);
+  assert.doesNotMatch(app.page, /innerHTML\s*=/);
+
+  const response = await app.send("inventory", { projectPath: app.projectRoot });
+  assert.equal(response.status, 200);
+  const inventory = await response.json();
+  assert.deepEqual(Object.keys(inventory).sort(), ["files", "truncated"]);
+  assert.equal(inventory.files.length, 200);
+  assert.equal(inventory.truncated, true);
+  assert.deepEqual(inventory.files[0], { path: "src/app.js", size: 2 });
+  assert.ok(inventory.files.every(file => !file.path.startsWith(".git/") && !file.path.startsWith(".env")));
+  assert.deepEqual(Object.keys(inventory.files[0]).sort(), ["path", "size"]);
+  assert.equal(app.calls.length, requestsBefore);
+  assert.ok(app.calls.every(url => url.endsWith("/v1/models")));
+
+  const missing = await app.send("inventory", { projectPath: path.join(app.temp, "missing-project") });
+  assert.equal(missing.status, 400);
+  assert.equal(app.calls.length, requestsBefore);
+});
+
+test("concurrent proposal save returns the fingerprint on the exclusive-link EEXIST path", async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "machayenge-proposal-race-"));
+  const privateRoot = path.join(temp, "reviews");
+  const files = [{ path: "new.js", content: "export const ready = true;" }];
+  let completions = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const request = async url => {
+    if (url.endsWith("/v1/models")) return Response.json({ data: [{ id: "race-model" }] });
+    if (url.endsWith("/v1/chat/completions")) {
+      if (++completions === 2) release();
+      await gate;
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ files }) } }] });
+    }
+    throw Error("Unexpected local model route " + url);
+  };
+  const servers = [studio(privateRoot, request), studio(privateRoot, request)];
+  for (const server of servers) await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    for (const server of servers) server.close();
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const clients = await Promise.all(servers.map(async server => {
+    const origin = "http://127.0.0.1:" + server.address().port;
+    const page = await (await fetch(origin)).text();
+    const token = page.match(/script nonce="([^"]+)"/)?.[1];
+    const send = (route, data = {}) => fetch(origin + "/" + route, {
+      method: "POST", headers: { origin, "x-studio": token }, body: JSON.stringify(data)
+    });
+    const models = await (await send("models")).json();
+    return { send, key: models[0].key };
+  }));
+  const results = await Promise.all(clients.map(async client => {
+    const response = await client.send("proposal", { brief, key: client.key, plan: "Reviewed plan" });
+    assert.equal(response.status, 200);
+    return response.json();
+  }));
+  const expected = createHash("sha256").update(JSON.stringify({ files })).digest("hex");
+  assert.equal(results[0].proposalFingerprint, expected);
+  assert.equal(results[1].proposalFingerprint, expected);
+  assert.equal(results.filter(result => result.cached).length, 1);
+});
