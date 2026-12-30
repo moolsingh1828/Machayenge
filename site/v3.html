@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Workflow board · WinWin</title>
+<style>
+*{box-sizing:border-box}
+:root{--purple:#6440d9;--ink:#1b2135;--muted:#555f78;--line:#e1e4ee;--soft:#f2efff;--green:#087457}
+body{margin:0;color:var(--ink);background:#f6f7fb;font:16px/1.5 "Segoe UI",Arial,sans-serif}
+header{background:white;border-bottom:1px solid var(--line)}
+nav,main{width:min(1060px,92%);margin:auto}
+nav,.row,.brand,button,a{display:flex;align-items:center;gap:10px}
+nav,.row{justify-content:space-between;flex-wrap:wrap}
+nav{padding:14px 0}
+.brand{font-size:21px;font-weight:750;letter-spacing:-.7px}
+button,a{color:var(--purple);line-height:1.4;font-family:inherit;font-size:14px;font-weight:600;min-height:44px}
+a{text-decoration:none}
+a:hover{text-decoration:underline}
+button{background:white;cursor:pointer;border:1px solid #c9c5de;border-radius:9px;padding:8px 14px}
+button:hover{background:var(--soft)}
+:focus-visible{outline:3px solid #4324ad;outline-offset:4px}
+main{padding:clamp(26px,5vw,58px) 0}
+h1,h2,p{margin:0}
+h1{font-size:clamp(32px,5vw,44px);letter-spacing:-.045em;line-height:1.16}
+h2{font-size:21px;letter-spacing:-.55px}
+p,small,#storage{color:var(--muted)}
+.intro{margin:12px 0 30px}
+#storage{font-size:14px}
+#storage.warning{color:#933c0b;font-weight:600}
+.grid{display:grid;grid-template-columns: 4fr 5fr;gap:22px}
+section{min-width:0;background:white;border:1px solid var(--line);border-radius:19px;box-shadow:0 4px 14px #212c5506;padding:clamp(18px,3vw,30px)}
+.brief{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.editor{padding:clamp(18px,3vw,30px);padding-bottom:0}
+.editor p{margin:7px 0 17px;font-size:15px}
+textarea{display:block;width:100%;font:inherit;resize:vertical;color:inherit;background:#fcfcff;border:1px solid #99a1b7;border-radius:10px;padding:14px;min-height:165px}
+textarea::placeholder{color:#606a80}
+.editor .row{margin-top:12px}
+#count{font-size:14px;color:var(--muted)}
+.landscape{width:100%;display:block;margin-top:auto}
+#progress{color:var(--purple);background:var(--soft);border-radius:20px;font-size:14px;font-weight:650;padding:5px 12px}
+.track{display:flex;gap:5px;margin:17px 0 12px}
+.track span{height:6px;background:#e8e9f2;flex:1;border-radius:6px}
+.track .done{background:var(--green)}
+.step{display:flex;align-items:center;gap:15px;padding:17px 4px;cursor:pointer}
+.step+.step{border-top:1px solid var(--line)}
+.step:hover{background:#faf9ff}
+.icon{width:42px;height:42px;flex:none;padding:10px;border-radius:12px;background:var(--soft);stroke:var(--purple);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.step:has(:checked) .icon{background:#e5f7f0;stroke:var(--green)}
+.step strong,.step small{display:block}
+.step small{font-size:14px;margin-top:2px}
+input{margin:0 0 0 auto;flex:none;width:22px;height:22px;cursor:pointer;accent-color:var(--green)}
+.step:last-child{padding-bottom:4px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.landscape{max-height:105px;width:auto;align-self:flex-end;max-width:100%}.intro{margin-bottom:20px}.step{gap:10px}}
+@media(max-width:380px){.icon{display:none}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Main">
+<div class="brand"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" fill="#6945e5" rx="10"/><path d="M7 11l6 15 5-12 5 12 6-15" stroke="white" stroke-width="3.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>WinWin</div>
+<a href="index.html"><span aria-hidden="true">←</span> Back to dashboard</a>
+</nav></header>
+<main>
+<div class="row"><h1>Workflow board</h1><span role="status" id="storage"></span></div>
+<p class="intro">This hosted page is a manual checklist. It has no AI agent and runs no commands. Run the local studio separately.</p>
+<noscript>Enable JavaScript to use the checklist and save progress in this browser.</noscript>
+<div class="grid">
+<section class="brief" aria-labelledby="briefTitle">
+<div class="editor">
+<h2 id="briefTitle"><label for="requirement">Requirement</label></h2>
+<p id="hint">Describe the change and how you’ll verify it. Editing this text clears completed steps.</p>
+<textarea id="requirement" maxlength="3000" aria-describedby="hint" placeholder="Example: Let users filter tasks by status. Clearing the filter should show every task again."></textarea>
+<div class="row"><span id="count"></span><button type="button" id="reset">Reset checklist</button></div>
+</div>
+<svg class="landscape" aria-hidden="true" viewBox="0 0 440 160" fill="none">
+<circle cx="338" cy="78" r="60" fill="#f3efff"/>
+<path fill="#edeaff" d="M0 60L60 96 145 54 260 127 440 45V160H0Z"/>
+<path fill="#d6ccff" d="M0 132L96 74 170 108 251 62 380 131 440 108V160H0Z"/>
+<path fill="#ac98fa" d="M118 160L335 47 440 118V160Z"/>
+<path fill="#8464ec" d="M335 47L308 105 337 97 312 160H440V118Z"/>
+<path d="M335 48V9" stroke="#39228b" stroke-width="3"/>
+<path d="M336 9L377 19 336 30Z" fill="#6742db"/>
+<path d="M0 116Q73 98 150 136T330 160H0Z" fill="#6742db"/>
+<path d="M49 147C84 109 253 150 233 120S270 107 319 65" stroke="white" stroke-width="3" stroke-dasharray="6 6"/>
+<circle cx="49" cy="147" r="6" fill="white"/>
+</svg>
+</section>
+<section aria-labelledby="stepsTitle">
+<div class="row"><h2 id="stepsTitle">Checklist</h2><span role="status" id="progress"></span></div>
+<div class="track" aria-hidden="true"></div>
+<div id="steps"></div>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const stages = [
+  ['Plan','List the tasks and acceptance criteria.','M5 4h14v16H5z M9 9h6 M9 13h6 M9 17h3'],
+  ['Review','Inspect the proposed changes and their scope.','M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6'],
+  ['Approve','Give explicit approval in the local studio.','M12 2l9 4v6q0 6-9 10-9-4-9-10V6z M8 12l3 3 5-6'],
+  ['Test','Run the tests locally and confirm they pass.','M9 3h6 M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3 M8 14h8'],
+  ['Deploy','Publish the release and verify the live result.','M12 16V3 M6 9l6-6 6 6 M4 15v6h16v-6']
+];
+const key = 'machayenge.workflow.v3';
+const byId = id => document.getElementById(id);
+const requirement = byId('requirement');
+const storage = byId('storage');
+const steps = byId('steps');
+const track = document.querySelector('.track');
+const checks = stages.map(([name, description, d]) => {
+  const label = document.createElement('label');
+  label.className = 'step';
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns,'svg');
+  icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('class','icon');
+  icon.setAttribute('aria-hidden','true');
+  const path = document.createElementNS(ns,'path');
+  path.setAttribute('d',d);
+  icon.append(path);
+  const copy = document.createElement('span');
+  const title = document.createElement('strong');
+  const hint = document.createElement('small');
+  title.textContent = name;
+  hint.textContent = description;
+  copy.append(title,hint);
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.addEventListener('change',save);
+  label.append(icon,copy,check);
+  steps.append(label);
+  track.append(document.createElement('span'));
+  return check;
+});
+function render(){
+  const total = checks.filter(check => check.checked).length;
+  const message = total + ' of ' + checks.length + ' complete';
+  if(byId('progress').textContent !== message) byId('progress').textContent = message;
+  byId('count').textContent = requirement.value.length + ' / ' + requirement.maxLength;
+  checks.forEach((check,i) => track.children[i].classList.toggle('done',check.checked));
+}
+function statusMessage(message, warning = false){
+  storage.classList.toggle('warning',warning);
+  if(storage.textContent !== message) storage.textContent = message;
+}
+function save(){
+  render();
+  try {
+    localStorage.setItem(key,JSON.stringify({
+      requirement:requirement.value, done:checks.map(check => check.checked)
+    }));
+    statusMessage('Saved in this browser');
+  } catch {
+    statusMessage('Changes are in this tab only. Reloading may lose them.',true);
+  }
+}
+function clearChecks(){
+  checks.forEach(check => check.checked = false);
+  save();
+}
+requirement.addEventListener('input',clearChecks);
+byId('reset').addEventListener('click',()=>{
+  if(checks.some(check => check.checked) && confirm('Clear all checkmarks and keep the requirement?')) clearChecks();
+});
+try {
+  const raw = localStorage.getItem(key);
+  if(raw === null){
+    statusMessage('Saves in this browser');
+  } else {
+    const data = JSON.parse(raw);
+    if(typeof data?.requirement !== 'string' || data.requirement.length > requirement.maxLength ||
+       !Array.isArray(data.done) || data.done.length !== checks.length ||
+       !data.done.every(value => typeof value === 'boolean')) throw new Error('Invalid checklist');
+    requirement.value = data.requirement;
+    checks.forEach((check,i) => check.checked = data.done[i]);
+    statusMessage('Saved in this browser');
+  }
+} catch {
+  statusMessage('Could not load local progress. Saving may be unavailable.',true);
+}
+render();
+</script>
+</body>
+</html>
