@@ -85,7 +85,7 @@ test("title hints and tool selection run offline", () => {
   assert.equal(P.classify("Cache FFmpeg output").skill, 7);
 });
 test("deployment contains only the static planner and matches local injection markers", () => {
-  assert.deepEqual(fs.readdirSync("site").sort(), ["allocator.js","github.js", "index.html"]);
+  assert.deepEqual(fs.readdirSync("site").sort(), ["allocator.js", "github.js", "index.html", "v3.html"]);
   const html = fs.readFileSync("site/index.html", "utf8");
   assert.ok(html.includes('<script src="allocator.js"></script>'));
   assert.ok(html.includes('{"data":null}'));
