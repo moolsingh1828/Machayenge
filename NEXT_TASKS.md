@@ -14,7 +14,8 @@
 - [ ] Verify Desktop.cmd, menus, file dialogs, tests, GitHub links and shutdown on native Windows.
 - [x] Sprint 9 — staging preflight, approved deployment, verification and rollback.
 - [ ] Verify live upload and rollback in an authorized Cloudflare staging account.
-- [ ] Sprint 10 — Windows installer and verification.
+- [x] Sprint 10 — build a Windows x64 installer and automate lifecycle verification.
+- [ ] Sign the production installer and verify interactive setup and upgrades on Windows 10 and 11 before distribution.
 
 - [x] Preview a staged Git snapshot and separately approve GitHub branch publication and draft PR creation.
 - [ ] Verify the GitHub CLI workflow on Windows with a trusted repository.

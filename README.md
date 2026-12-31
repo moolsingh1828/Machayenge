@@ -4,6 +4,15 @@ A static sprint planner for ChatGPT, Claude, Gemini, Antigravity and Devin. A se
 
 ![Sprint planner with suggested owners](overview.webp)
 
+## Windows installer · Sprint 10
+
+The **Windows installer** GitHub Actions workflow builds a per-user x64 test installer on Windows. Open the successful run for the reviewed commit and download **Machayenge-windows-x64** from Artifacts while it is available (14 days). Extract the ZIP. Compare the output of `Get-FileHash .\Machayenge-2.1.0-windows-x64.exe -Algorithm SHA256` with the accompanying `.sha256` file and the build log. This checks integrity. The installer is unsigned, so verify its source before running it and follow your organization's security policy.
+
+- Close Studio and save your work first. Run the installer on Windows 10 or 11 x64. It installs under `%LOCALAPPDATA%\Programs\Machayenge` by default and adds a Start menu shortcut. The desktop shortcut is optional.
+- Launch **Machayenge** from Start. Electron and Node are bundled. No separate Node or npm installation is needed. Model features still require your own local model server. GitHub publishing requires Git and authenticated GitHub CLI.
+- To update, close the application and run the newer installer. Remove it through **Settings → Apps → Installed apps**. Keep a backup of private reviews. Uninstall leaves `%USERPROFILE%\.machayenge`, profile data and project folders intact.
+- To build locally, use Windows x64, the official Node 24 x64 distribution with its LICENSE, npm and Inno Setup 6.3+ in its default location. Run `npm ci` and `npm run build:windows`. Outputs appear in `dist/`. Use a clean checkout and freshly installed dependencies. CI tests silent install, reinstall, startup, task preview, shutdown and uninstall in a disposable account. The verification script is for clean CI runners only.
+
 ## Local studio
 
 With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node studio.js` and open the printed local address. Keep the terminal open. Ctrl+C stops the server.

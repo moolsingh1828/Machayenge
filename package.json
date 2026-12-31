@@ -14,7 +14,7 @@
     "dev:validate": "node controller.js --check",
     "dev:test": "node controller.js --test",
     "dev:report": "node controller.js --report",
-    "test": "node --test controller.test.js allocator.test.js github.test.js runner.test.js repository-index.test.js studio.test.js orchestration.test.js testing.test.js publish.test.js desktop.test.js deployment/release.test.js",
+    "test": "node --test controller.test.js allocator.test.js github.test.js runner.test.js repository-index.test.js studio.test.js orchestration.test.js testing.test.js publish.test.js desktop.test.js deployment/release.test.js installer/build.test.js",
     "deploy": "node deployment/release.js",
     "build:windows": "node installer/build.js",
     "desktop": "electron desktop.cjs",
