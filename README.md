@@ -14,6 +14,15 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 2 · Share repository code
+
+1. Preview a requirement or import a sprint. Under **Shared code**, choose up to eight UTF-8 source files (32 KiB total) from your project. Use unique filenames. Select all desired files together because a new selection replaces the previous one.
+2. Check the full preview for private data and secrets. The filename and content checks catch only some sensitive files. Only approve if every selected provider may receive all of the code. Local servers may forward prompts.
+3. Check **Share this snapshot** and generate plans. Every selected task receives the same filenames and contents. Code drafts and multi-file proposals also use this snapshot. Existing plan and proposal approvals still apply.
+4. After editing files on disk, reselect them to refresh. Changing or clearing the snapshot resets on-screen drafts and edits after confirmation. A new preview or reload clears the selection. Changing models requires renewed consent. Unchecking consent stops new source submissions, but does not erase material already shared.
+
+The file picker reads only the selected copies in your browser. Full local paths and sibling files are excluded. The studio does not save the raw snapshot as a separate file. Saved responses, edited plans and downstream handoffs can contain copied code. Cache keys include the snapshot. Inventory remains a separate metadata-only action. This feature is limited to the local studio.
+
 ### Sprint 1 · Coordinate plans in the local studio
 
 Import an approved sprint with several tasks. Under **Choose upstream plans**, select the tasks whose plans each model should receive. Leave all boxes clear for independent work. Select **Generate plans**. Cycles stop the run before model calls. Up to two tasks run at once, with one request per provider. A failed task blocks its dependents. **Stop after active requests** lets in-flight requests finish. Generate again to resume.
@@ -24,7 +33,7 @@ Changing a dependency, model or upstream draft clears affected downstream drafts
 
 ### Draft one JavaScript file
 
-Edit the plan in the review box. Specify one module, its inputs, exports and tests. Enter a simple filename such as `validateLogin.js` and click **Approve plan and draft file**. The selected model receives your edited plan, filename and original brief. It cannot read your repository. The studio checks ES module syntax with Node, stores successful drafts as JSON alongside the original plan, and offers a manual download. Review and test the source before using it. Syntax checks do not verify correctness or security.
+Edit the plan in the review box. Specify one module, its inputs, exports and tests. Enter a simple filename such as `validateLogin.js` and click **Approve plan and draft file**. The selected model receives your edited plan, filename and original brief. It receives only the repository code you select and approve. The studio checks ES module syntax with Node, stores successful drafts as JSON alongside the original plan, and offers a manual download. Review and test the source before using it. Syntax checks do not verify correctness or security.
 
 The original plan remains unchanged. Keep a copy of edits before refreshing. Repeat a request with the same plan, model, task and filename to reuse its code draft. JSX and TypeScript are currently unsupported.
 

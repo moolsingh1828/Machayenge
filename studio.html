@@ -29,6 +29,16 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <output id="notice" aria-live="polite"></output></section>
 <div class="row"><b>Model servers</b><button id="refresh">Refresh models</button></div>
 <p id="status" role="status"></p>
+<section id="workspace" hidden>
+<h3>Shared code · optional</h3>
+<p>Choose up to 8 UTF-8 files, 32 KiB total. Review the snapshot for secrets. All selected task models will receive it with plans, code drafts and proposals. Providers may forward requests and saved answers can include code.</p>
+<label for="sources">Select source files</label>
+<input type="file" id="sources" multiple accept=".js,.jsx,.mjs,.cjs,.ts,.tsx,.html,.css,.py,.java,.go,.rs,.sql,.md">
+<button id="removeSources" hidden>Clear shared code</button>
+<output id="sourceStatus" role="status"></output>
+<div id="sourcePreview"></div>
+<label id="consent" hidden><input type="checkbox" id="approveSources">Share this snapshot with all selected models for this sprint</label>
+</section>
 <div id="tasks"></div>
 <button class="primary" id="run" hidden>Generate plans</button>
 </fieldset>
@@ -37,10 +47,50 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <p>Use trusted local models only. Each selected server receives the full brief. Private plans and proposals stay in your user folder under .machayenge/reviews.</p>
 </main>
 <script nonce="NONCE_VALUE" type="module">
+import { readSelection } from "./shared-code.js";
 import { planSprint } from "./sprint.js";
 const $ = id => document.getElementById(id);
 let models = [], rows = [];
+let snapshot = [];
+function clearSources() {
+  snapshot = [];
+  $("sources").value = "";
+  $("sourcePreview").replaceChildren();
+  $("sourceStatus").textContent = "";
+  $("approveSources").checked = false;
+  $("consent").hidden = $("removeSources").hidden = true;
+}
+function resetDrafts() {
+  if (rows.some(row => row.plan) && !confirm("Changing shared code clears all drafts and unsaved edits on this page. Continue?")) return false;
+  const seen = new Set();
+  for (const row of rows) invalidate(row.task.id, true, seen);
+  clearSources();
+  return true;
+}
+$("removeSources").onclick = resetDrafts;
+$("sources").onchange = async event => {
+  const selected = Array.from(event.target.files);
+  event.target.value = "";
+  if (!selected.length || !resetDrafts()) return;
+  $("controls").disabled = true;
+  try {
+    snapshot = await readSelection(selected);
+    for (const file of snapshot) {
+      const details = add($("sourcePreview"), "details", "");
+      details.open = true;
+      add(details, "summary", file.name);
+      add(details, "pre", file.content);
+    }
+    $("sourceStatus").textContent = snapshot.length + " selected. Reselect to refresh after editing files.";
+    $("consent").hidden = $("removeSources").hidden = false;
+  } catch (error) { $("sourceStatus").textContent = error.message; }
+  finally { $("controls").disabled = false; }
+};
 async function api(route, data = {}) {
+  if (snapshot.length && ["draft", "code", "proposal"].includes(route)) {
+    if (!$("approveSources").checked) throw Error("Review and approve the shared code or clear it.");
+    data = {...data, sharedCode:snapshot, shareApproved:true};
+  }
   const res = await fetch("/" + route, {method:"POST", headers:{"X-Studio":"NONCE_VALUE"}, body:JSON.stringify(data)});
   const value = await res.json();
   if (!res.ok) throw Error(value.error);
@@ -74,6 +124,8 @@ async function refresh() {
   finally { $("controls").disabled = false; $("run").disabled = !models.length; }
 }
 function clearQueue() {
+  clearSources();
+  $("workspace").hidden = true;
   $("tasks").replaceChildren();
   rows = [];
   $("run").hidden = true;
@@ -208,7 +260,7 @@ function showPlan(row, draft) {
     proposalStatus.textContent = "Generating a private proposal with the selected local model…";
     try {
       const proposal = await api("proposal", {
-        brief: row.task.brief, key: row.select.value, plan: plan.value
+        brief: row.task.brief, key: row.select.value, handoffs: row.handoffs, plan: plan.value
       });
       renderProposal(proposal);
     } catch(e) { proposalStatus.textContent = e.message; }
@@ -289,11 +341,12 @@ async function preview(text) {
       }
       const state = add(card, "output", "Ready");
       const result = add(card, "div", "");
-      select.onchange = () => invalidate(task.id);
+      select.onchange = () => { $("approveSources").checked = false; invalidate(task.id); };
       const row = { task, select, state, result, dependencies };
       populate(row);
       return row;
     });
+    $("workspace").hidden = false;
     $("run").hidden = false;
     $("run").disabled = !models.length;
   } catch(e) { $("notice").textContent = e.message; }

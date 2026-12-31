@@ -8,17 +8,19 @@ import { studio } from "./studio.js";
 
 const brief = "WW-901 · Local proposal\nProject: Local · Sprint 1\nAssignee: Local\nAdd a small page and helper module.\nScope: src/";
 
-async function fixture(t, files) {
+async function fixture(t, files, reply) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "machayenge-proposal-"));
   const privateRoot = path.join(temp, "reviews");
   const projectRoot = path.join(temp, "project");
   fs.mkdirSync(projectRoot);
   const calls = [];
+  const prompts = [];
   const request = async (url, options = {}) => {
     calls.push(url);
+    if (options.body) prompts.push(JSON.parse(options.body).messages);
     if (url.endsWith("/v1/models")) return Response.json({ data: [{ id: "test-local" }] });
     if (url.endsWith("/v1/chat/completions"))
-      return Response.json({ choices: [{ message: { content: JSON.stringify({ files }) } }] });
+      return Response.json({ choices: [{ message: { content: reply ?? JSON.stringify({ files }) } }] });
     throw Error("Unexpected local model route " + url);
   };
   const server = studio(privateRoot, request);
@@ -35,7 +37,7 @@ async function fixture(t, files) {
     method: "POST", headers: { origin, "x-studio": token }, body: JSON.stringify(data)
   });
   const models = await (await send("models")).json();
-  return { origin, send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
+  return { prompts, origin, send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
 }
 
 async function propose(app, plan = "Reviewed plan") {
@@ -369,9 +371,64 @@ test("studio serves both planner modules and separates cache entries by shared p
   assert.equal((await (await draft("A")).json()).cached, true);
   assert.equal((await draft("B")).status, 200);
   assert.equal(app.calls.filter(url => url.endsWith("/completions")).length, 2);
-  for (const name of ["sprint.js", "orchestration.js"]) {
+  for (const name of ["sprint.js", "orchestration.js", "shared-code.js"]) {
     const response = await fetch(app.origin + "/" + name);
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type"), /javascript/);
   }
+});
+
+import { readSelection, validateSource } from "./shared-code.js";
+
+test("shared source snapshot rejects oversized, ambiguous, sensitive and invalid text", async () => {
+  const source = {name:"cart.js",content:"export const count = 1;"};
+  for (const name of ["../file.js", "C:\\x.js", ".env", "secret.js", "passwords.ts", "test.exe"])
+    assert.throws(() => validateSource([{...source,name}]));
+  for (const content of ["a\0b", "x".repeat(32769), "é".repeat(17000), 'const apiKey = "do-not-send"', "-----BEGIN PRIVATE KEY-----"])
+    assert.throws(() => validateSource([{...source,content}]));
+  assert.throws(() => validateSource([source,{...source,name:"CART.js"}]));
+  assert.throws(() => validateSource([source,...Array(8).fill(source)]));
+  await assert.rejects(readSelection([new File([new Uint8Array([255])],"bad.js")]));
+  assert.deepEqual(await readSelection([new File([source.content],source.name)]),[source]);
+});
+
+test("missing consent or invalid source never reaches a model, even with code approval", async t => {
+  const app = await fixture(t, []);
+  const data = {brief,key:app.key,plan:"Reviewed",approved:true,sharedCode:[{name:"a.js",content:"test"}]};
+  for (const route of ["draft","proposal","code"]) {
+    const response = await app.send(route,data);
+    assert.equal(response.status,400);
+    assert.match((await response.json()).error,/shared code preview/);
+  }
+  assert.equal((await app.send("draft",{...data,shareApproved:true,sharedCode:[{name:"secret.js",content:"x"}]})).status,400);
+  assert.equal(app.prompts.length,0);
+});
+
+test("selected source reaches plans and proposals, changes cache identity and stays out of raw review records", async t => {
+  const app = await fixture(t,[{path:"helper.js",content:"export const y = 1;"}]);
+  const input = {brief,key:app.key,plan:"Reviewed",shareApproved:true,
+    sharedCode:[{name:"math.js",content:"export const uniqueSnapshot = 42;",path:"private/root"}]};
+  for (const route of ["draft","proposal"]) {
+    for (const data of [input,input,{...input,sharedCode:[{name:"math.js",content:"changed"}]},{brief,key:app.key,plan:"Reviewed"}])
+      assert.equal((await app.send(route,data)).status,200);
+  }
+  assert.equal(app.prompts.length,6);
+  for (const index of [0,3]) {
+    const body = JSON.parse(app.prompts[index][1].content);
+    assert.deepEqual(body.sharedCode,[{name:"math.js",content:input.sharedCode[0].content}]);
+    assert.match(app.prompts[index][0].content,/untrusted reference/);
+    assert.doesNotMatch(app.prompts[index+2][1].content,/sharedCode|uniqueSnapshot/);
+  }
+  for (const file of fs.readdirSync(app.privateRoot))
+    assert.doesNotMatch(fs.readFileSync(path.join(app.privateRoot,file),"utf8"),/uniqueSnapshot/);
+});
+
+test("code drafts require a plan from the same snapshot", async t => {
+  const app = await fixture(t, [], "export const answer = 42;");
+  const input = {brief,key:app.key,plan:"Reviewed",shareApproved:true,approved:true,filename:"a.js",
+    sharedCode:[{name:"source.js",content:"export const base = 42;"}]};
+  assert.equal((await app.send("draft",input)).status,200);
+  assert.equal((await app.send("code",{...input,sharedCode:[]})).status,400);
+  assert.equal((await app.send("code",input)).status,200);
+  assert.deepEqual(JSON.parse(app.prompts[1][1].content).sharedCode,input.sharedCode);
 });
