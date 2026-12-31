@@ -16,6 +16,7 @@
     "dev:report": "node controller.js --report",
     "test": "node --test controller.test.js allocator.test.js github.test.js runner.test.js repository-index.test.js studio.test.js orchestration.test.js testing.test.js publish.test.js desktop.test.js deployment/release.test.js",
     "deploy": "node deployment/release.js",
+    "build:windows": "node installer/build.js",
     "desktop": "electron desktop.cjs",
     "desktop:smoke": "electron desktop-smoke.cjs"
   },
