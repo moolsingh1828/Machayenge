@@ -1,3 +1,4 @@
+import { publisher } from "./publish.js";
 import { testing } from "./testing.js";
 import { createServer } from "node:http";
 import { randomUUID, createHash } from "node:crypto";
@@ -213,6 +214,7 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
     ["/" + name, fs.readFileSync(new URL("./" + name, import.meta.url), "utf8")]));
   const active = new Set();
   const catalog = new Map();
+  const publish = publisher(pathProblem);
   const tests = testing({catalog, active, request, pathProblem});
   const inspections = new Map();
   async function discover([port, label]) {
@@ -275,6 +277,8 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
     return {projectPath:root, files:applyFiles(root,files)};
   }
   async function handle(route, data, signal, ownedPaths) {
+    if (route.startsWith("/github/"))
+      return publish(route.slice(8), data, selectedProject(data.projectPath, existingReviewRoot(privateRoot)));
     if (route.startsWith("/testing/")) {
       const dir = reviewRoot(privateRoot);
       return tests(route.slice(9), data, selectedProject(data.projectPath, dir), dir);
