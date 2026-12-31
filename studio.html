@@ -32,10 +32,12 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <div id="tasks"></div>
 <button class="primary" id="run" hidden>Generate plans</button>
 </fieldset>
+<button id="stop" hidden>Stop after active requests</button>
 <output id="progress" role="status"></output>
 <p>Use trusted local models only. Each selected server receives the full brief. Private plans and proposals stay in your user folder under .machayenge/reviews.</p>
 </main>
-<script nonce="NONCE_VALUE">
+<script nonce="NONCE_VALUE" type="module">
+import { planSprint } from "./sprint.js";
 const $ = id => document.getElementById(id);
 let models = [], rows = [];
 async function api(route, data = {}) {
@@ -82,6 +84,8 @@ function showPlan(row, draft) {
   box.replaceChildren();
   add(box, "h3", "Review and edit the plan");
   const plan = add(box, "textarea", "");
+  row.plan = plan;
+  if (rows.length > 1) add(box, "small", "Editing clears dependent drafts and their unsaved edits. Copy any work you need first.");
   plan.rows = 12;
   plan.value = draft.plan;
   plan.setAttribute("aria-label", "Plan for " + row.task.id);
@@ -142,6 +146,7 @@ function showPlan(row, draft) {
     proposalStatus.textContent = (proposal.cached ? "Saved proposal" : "New proposal") + " · Review required";
   }
   plan.oninput = () => {
+    invalidate(row.task.id, false);
     download.hidden = true;
     status.textContent = source.textContent = "";
     resetProposal();
@@ -181,7 +186,7 @@ function showPlan(row, draft) {
     status.textContent = "Drafting module…";
     try {
       const code = await api("code", {
-        brief: row.task.brief, key: row.select.value, plan: plan.value,
+        brief: row.task.brief, key: row.select.value, handoffs: row.handoffs, plan: plan.value,
         approved: true, filename: filename.value.trim()
       });
       status.textContent = "Syntax checked · Review required · No tests run";
@@ -236,6 +241,19 @@ function showPlan(row, draft) {
     }
   };
 }
+function invalidate(id, includeSelf = true, seen = new Set()) {
+  if (seen.has(id)) return;
+  seen.add(id);
+  $("progress").textContent = "";
+  for (const row of rows) {
+    if (includeSelf && row.task.id === id) {
+      row.result.replaceChildren();
+      row.plan = null;
+      row.state.textContent = "Ready";
+    }
+    if (row.dependencies.has(id)) invalidate(row.task.id, true, seen);
+  }
+}
 async function preview(text) {
   clearQueue();
   if (!text) { $("notice").textContent = "Enter a requirement or import an approved sprint."; return; }
@@ -250,10 +268,29 @@ async function preview(text) {
       add(details, "pre", task.brief);
       const select = add(card, "select", "");
       select.setAttribute("aria-label", "Model for " + task.id);
+      const dependencies = new Set();
+      if (tasks.length > 1) {
+        const links = add(card, "details", "");
+        const summary = add(links, "summary", "Choose upstream plans (optional)");
+        add(links, "p", "Selected plans, including edits, go to this model when you generate. Changing a dependency clears downstream drafts and edits.");
+        for (const other of tasks) {
+          if (other.id === task.id) continue;
+          const label = add(add(links, "div", ""), "label", "");
+          const check = add(label, "input", "");
+          check.type = "checkbox";
+          label.append(other.id + " · " + other.title);
+          check.onchange = () => {
+            if (check.checked) dependencies.add(other.id);
+            else dependencies.delete(other.id);
+            summary.textContent = dependencies.size ? "Wait for " + [...dependencies].join(", ") : "Choose upstream plans";
+            invalidate(task.id);
+          };
+        }
+      }
       const state = add(card, "output", "Ready");
       const result = add(card, "div", "");
-      select.onchange = () => { state.textContent = "Ready"; result.textContent = $("progress").textContent = ""; };
-      const row = { task, select, state, result };
+      select.onchange = () => invalidate(task.id);
+      const row = { task, select, state, result, dependencies };
       populate(row);
       return row;
     });
@@ -279,30 +316,39 @@ $("refresh").onclick = refresh;
 $("run").onclick = async () => {
   $("controls").disabled = true;
   $("progress").textContent = "Generating plans…";
-  let done = 0;
-  const queues = new Map();
-  for (const row of rows) {
-    if (row.result.children.length) { done++; continue; }
-    const port = models.find(m => m.key === row.select.value).port;
-    if (!queues.has(port)) queues.set(port, []);
-    queues.get(port).push(row);
-    row.state.textContent = "Queued";
-    row.result.textContent = "";
-  }
+  const stop = new AbortController();
+  $("stop").hidden = false;
+  $("stop").onclick = () => {
+    stop.abort();
+    $("progress").textContent = "Stopping after current requests…";
+  };
   try {
-    await Promise.all([...queues.values()].map(async queue => {
-      for (const row of queue) {
-        row.state.textContent = "Generating…";
-        try {
-          const draft = await api("draft", {brief:row.task.brief, key:row.select.value});
-          showPlan(row, draft);
-          row.state.textContent = (draft.cached ? "Saved draft" : "New draft") + " · Review required";
-          done++;
-        } catch(e) { row.state.textContent = "Failed · " + e.message; }
-      }
+    const byId = new Map(rows.map(row => [row.task.id, row]));
+    const tasks = rows.map(row => ({
+      id: row.task.id, dependencies: [...row.dependencies],
+      port: models.find(m => m.key === row.select.value).port
     }));
-    $("progress").textContent = done + " of " + rows.length + " ready for review." + (done < rows.length ? " Run again to retry failed tasks." : "");
-  } finally { $("controls").disabled = false; }
+    const report = await planSprint(tasks, async ({id}, handoffs) => {
+      const row = byId.get(id);
+      if (row.plan) return row.plan.value;
+      row.state.textContent = "Generating…";
+      row.handoffs = handoffs;
+      const draft = await api("draft", {brief:row.task.brief, key:row.select.value, handoffs});
+      showPlan(row, draft);
+      row.state.textContent = (draft.cached ? "Saved draft" : "New draft") + " · Review required";
+      return draft.plan;
+    }, stop.signal);
+    for (const outcome of report.tasks) {
+      const state = byId.get(outcome.id).state;
+      if (outcome.status === "failed") state.textContent = "Failed · " + outcome.error.message;
+      if (outcome.status === "skipped") state.textContent = "Blocked by " + outcome.blockedBy.join(", ");
+      if (outcome.status === "aborted") state.textContent = "Stopped";
+    }
+    const { succeeded, total } = report.summary;
+    $("progress").textContent = succeeded + " of " + total + " ready for review." +
+      (succeeded < total ? " Resolve errors and generate again to resume." : "");
+  } catch (e) { $("progress").textContent = e.message; }
+  finally { $("controls").disabled = false; $("stop").hidden = true; }
 };
 refresh();
 </script></body></html>

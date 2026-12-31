@@ -14,6 +14,14 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 1 · Coordinate plans in the local studio
+
+Import an approved sprint with several tasks. Under **Choose upstream plans**, select the tasks whose plans each model should receive. Leave all boxes clear for independent work. Select **Generate plans**. Cycles stop the run before model calls. Up to two tasks run at once, with one request per provider. A failed task blocks its dependents. **Stop after active requests** lets in-flight requests finish. Generate again to resume.
+
+The selected model receives the direct upstream plan text, including manual edits, automatically during generation. Only connect tasks if you trust the receiving provider with that information. Avoid secrets. Shared plans are limited to 48,000 serialized characters. Generated answers may repeat shared information. No project files are read for handoffs. Review each plan before requesting code.
+
+Changing a dependency, model or upstream draft clears affected downstream drafts in the page, including unsaved edits. Copy edits first. Dependency choices last until you replace the preview or reload. Saved plans are reused only with matching input context.
+
 ### Draft one JavaScript file
 
 Edit the plan in the review box. Specify one module, its inputs, exports and tests. Enter a simple filename such as `validateLogin.js` and click **Approve plan and draft file**. The selected model receives your edited plan, filename and original brief. It cannot read your repository. The studio checks ES module syntax with Node, stores successful drafts as JSON alongside the original plan, and offers a manual download. Review and test the source before using it. Syntax checks do not verify correctness or security.

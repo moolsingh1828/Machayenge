@@ -11,7 +11,7 @@
 
 ## Future implementation
 
-- [ ] Connect the standalone `orchestration.js` scheduler to the studio or runner.
+- [x] Connect the standalone `orchestration.js` scheduler to the studio or runner.
 - [ ] Design a test-and-repair flow with a hard maximum of three attempts.
 - [ ] Add execution history with clear review and privacy boundaries.
 - [ ] Establish trustworthy sandboxing before considering generated-code execution.

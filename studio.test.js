@@ -35,7 +35,7 @@ async function fixture(t, files) {
     method: "POST", headers: { origin, "x-studio": token }, body: JSON.stringify(data)
   });
   const models = await (await send("models")).json();
-  return { send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
+  return { origin, send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
 }
 
 async function propose(app, plan = "Reviewed plan") {
@@ -319,4 +319,59 @@ test("concurrent proposal save returns the fingerprint on the exclusive-link EEX
   assert.equal(results[0].proposalFingerprint, expected);
   assert.equal(results[1].proposalFingerprint, expected);
   assert.equal(results.filter(result => result.cached).length, 1);
+});
+
+import { planSprint } from "./sprint.js";
+
+test("studio plans use only direct prerequisites, serialize per provider and isolate failures", async () => {
+  const tasks = [
+    {id:"WW-001", port:11434, dependencies:[]},
+    {id:"WW-002", port:11434, dependencies:[]},
+    {id:"WW-003", port:1234, dependencies:["WW-002"]},
+    {id:"WW-004", port:1234, dependencies:["WW-001"]}
+  ];
+  const busy = new Set();
+  const report = await planSprint(tasks, async ({id, port}, handoffs) => {
+    assert.ok(!busy.has(port));
+    busy.add(port);
+    await new Promise(resolve => setImmediate(resolve));
+    busy.delete(port);
+    if (id === "WW-001") throw Error("Model offline");
+    if (id === "WW-003") assert.deepEqual(handoffs, [{id:"WW-002", plan:"API contract"}]);
+    else assert.deepEqual(handoffs, []);
+    return "API contract";
+  });
+  assert.deepEqual(report.tasks.map(t => t.status), ["failed","succeeded","succeeded","skipped"]);
+  assert.equal(report.tasks[0].error.message, "Model offline");
+});
+
+test("planning rejects cycles before calling any model and stops waiting requests", async () => {
+  const a = {id:"WW-001", port:11434, dependencies:["WW-002"]};
+  const b = {id:"WW-002", port:11434, dependencies:["WW-001"]};
+  let calls = 0;
+  await assert.rejects(planSprint([a,b], () => ++calls), /cycle/i);
+  assert.equal(calls, 0);
+  const stop = new AbortController();
+  const report = await planSprint([a,b].map(t => ({...t, dependencies:[]})), () => {
+    calls++;
+    stop.abort();
+    return "Plan";
+  }, stop.signal);
+  assert.equal(calls, 1);
+  assert.equal(report.summary.aborted, 1);
+});
+
+test("studio serves both planner modules and separates cache entries by shared plan", async t => {
+  const app = await fixture(t, []);
+  const draft = plan => app.send("draft", {brief, key:app.key, handoffs:[{id:"WW-001", plan}]});
+  assert.equal((await draft("")).status, 400);
+  assert.equal((await draft("A")).status, 200);
+  assert.equal((await (await draft("A")).json()).cached, true);
+  assert.equal((await draft("B")).status, 200);
+  assert.equal(app.calls.filter(url => url.endsWith("/completions")).length, 2);
+  for (const name of ["sprint.js", "orchestration.js"]) {
+    const response = await fetch(app.origin + "/" + name);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /javascript/);
+  }
 });
