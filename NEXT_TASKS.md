@@ -10,6 +10,10 @@
 - [ ] Review mapped-drive behavior and the documented junction race and partial-write handling before using valuable projects.
 
 ## Future implementation
+- [x] Launch Studio in Electron with native folder selection, isolated rendering and managed backend shutdown.
+- [ ] Verify Desktop.cmd, menus, file dialogs, tests, GitHub links and shutdown on native Windows.
+- [ ] Sprint 9 — deployment automation.
+- [ ] Sprint 10 — Windows installer and verification.
 
 - [x] Preview a staged Git snapshot and separately approve GitHub branch publication and draft PR creation.
 - [ ] Verify the GitHub CLI workflow on Windows with a trusted repository.
