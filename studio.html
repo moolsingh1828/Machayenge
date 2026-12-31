@@ -16,6 +16,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 system-ui}
 summary{cursor:pointer;color:#224dc4}details{margin:12px 0}output{display:block;margin-top:12px;overflow-wrap:anywhere}
 input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px solid #bfcad9;border-radius:8px}
 .proposal-file{border-top:1px solid #e4e8ef;padding-top:10px;margin-top:12px}.proposal-file pre{background:#f6f8fb;padding:12px;border-radius:8px;overflow:auto}
+#integrated summary{overflow-wrap:anywhere;font-weight:650}
+#integrated .issue{color:#943800}
+#integrated input[type=text]{width:100%}
+#integrated pre{max-height:28rem}
 </style></head>
 <body><main>
 <header><strong>Machayenge</strong><small>● Local studio</small></header>
@@ -63,7 +67,19 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <button class="primary" id="run" hidden>Generate plans</button>
 <button id="batch" hidden>Generate assigned files</button>
 </div>
-<p id="batchHint" hidden>Review every plan and enter exact new file paths for each task. Two local servers can work concurrently. Each proposal still needs a separate review and folder check.</p>
+<p id="batchHint" hidden>Review every plan and enter exact new file paths for each task. Two local servers can work concurrently. Review the complete batch below or apply proposals separately.</p>
+<section id="integrated" hidden aria-labelledby="integrationTitle">
+<h3 id="integrationTitle">Combined project review</h3>
+<p id="reviewCount"></p>
+<div id="links"></div>
+<div id="combinedFiles"></div>
+<label>Existing project folder <input type="text" id="combinedRoot" autocomplete="off" placeholder="C:\Projects\my-app"></label>
+<p>Conflicts block the entire batch. Choose another folder or change assignments and regenerate. Files are created one at a time. A disk error can leave partial results.</p>
+<label id="warningLabel" hidden><input id="acceptWarnings" type="checkbox">I checked the import warnings and any unscanned references.</label>
+<div class="row"><button id="checkAll">Check all paths</button>
+<button class="primary" id="applyAll" disabled>Apply reviewed batch</button></div>
+<output id="combinedStatus" role="status"></output>
+</section>
 </fieldset>
 <button id="stop" hidden>Stop after active requests</button>
 <output id="progress" role="status"></output>
@@ -176,7 +192,106 @@ async function refresh() {
   } catch(e) { $("status").textContent = e.message; }
   finally { $("controls").disabled = false; $("run").disabled = !models.length; }
 }
+let combined = null;
+function clearIntegration() {
+  combined = null;
+  $("integrated").hidden = true;
+  $("combinedFiles").replaceChildren();
+  $("links").replaceChildren();
+  $("combinedRoot").value = "";
+  $("acceptWarnings").checked = false;
+  $("applyAll").disabled = true;
+  $("combinedStatus").textContent = "";
+}
+function updateApproval() {
+  $("applyAll").disabled = !combined?.ready || (combined.warnings && !$("acceptWarnings").checked);
+}
+$("acceptWarnings").onchange = updateApproval;
+$("combinedRoot").oninput = () => {
+  if (!combined) return;
+  combined.ready = false;
+  $("acceptWarnings").checked = false;
+  updateApproval();
+  for (const output of combined.outputs) output.textContent = "";
+  $("combinedStatus").textContent = "Check the selected folder.";
+};
+function renderIntegration(report) {
+  const {id, links, truncated} = report.integration;
+  const warnings = truncated || links.some(link => link.issue);
+  combined = {id,warnings,outputs:[],ready:false};
+  $("integrated").hidden = false;
+  $("checkAll").disabled = false;
+  $("combinedRoot").disabled = false;
+  $("warningLabel").hidden = !warnings;
+  const list = add($("links"),"details","");
+  list.open = warnings;
+  add(list,"summary","Relative imports · " + links.length + " found · " +
+    links.filter(link => link.issue).length + " to review");
+  add(list,"p","Text scan of JS and TS proposals only. Existing files, exports and runtime behavior are unverified.");
+  for (const link of links) {
+    const node = add(list,"p",link.from + " → " + link.spec + " · " + (link.issue || link.owner));
+    if (link.issue) node.className = "issue";
+  }
+  if (truncated) add(list,"p","Scan stopped at 500 references. Review remaining files manually.").className = "issue";
+  for (const task of report.tasks) {
+    for (const file of task.proposal.files) {
+      const card = add($("combinedFiles"),"details","");
+      card.className = "proposal-file";
+      card.open = true;
+      const title = add(card,"summary",task.id + " · " + file.path);
+      combined.outputs.push(add(title,"span",""));
+      add(card,"pre",file.content);
+    }
+  }
+  $("reviewCount").textContent = combined.outputs.length + " new files across " + report.tasks.length +
+    " tasks. Review the contents and check one destination for all files.";
+}
+$("checkAll").onclick = async () => {
+  const review = combined;
+  if (!review) return;
+  $("controls").disabled = true;
+  review.ready = false;
+  updateApproval();
+  $("combinedStatus").textContent = "Checking every file…";
+  try {
+    const result = await api("integration/inspect",{integrationId:review.id,projectPath:$("combinedRoot").value});
+    if (combined !== review) return;
+    result.files.forEach((file,i) => {
+      review.outputs[i].textContent = file.ok ? " · Ready" : " · " + file.reason;
+      review.outputs[i].className = file.ok ? "" : "issue";
+    });
+    review.ready = result.ready;
+    review.root = result.projectPath;
+    $("combinedStatus").textContent = result.ready ? "All paths available in " + review.root :
+      "Blocked. Resolve the marked conflicts before applying.";
+    updateApproval();
+  } catch (error) { $("combinedStatus").textContent = error.message; }
+  finally { $("controls").disabled = false; }
+};
+$("applyAll").onclick = async () => {
+  const review = combined;
+  if (!review?.ready || $("applyAll").disabled ||
+      !confirm("Create all " + review.outputs.length + " reviewed files in " + review.root + "? Existing files will be preserved.")) return;
+  $("controls").disabled = true;
+  review.ready = false;
+  updateApproval();
+  try {
+    const result = await api("integration/apply",{integrationId:review.id,projectPath:review.root,
+      approved:true,linksReviewed:$("acceptWarnings").checked});
+    for (const output of review.outputs) output.textContent = " · Created";
+    for (const row of rows) {
+      row.proposal.reset();
+      row.state.textContent = "Files created · tests pending";
+    }
+    $("combinedStatus").textContent = $("progress").textContent =
+      "Created " + result.files.length + " files in " + result.projectPath + ". No code executed.";
+    $("checkAll").disabled = $("combinedRoot").disabled = true;
+    combined = null;
+  } catch (error) { $("combinedStatus").textContent = error.message; }
+  finally { $("controls").disabled = false; }
+};
 function clearQueue() {
+  clearIntegration();
   $("memory").hidden = true;
   $("approveMemory").checked = false;
   $("projectName").value = $("decisions").value = "";
@@ -350,6 +465,7 @@ function showPlan(row, draft) {
   apply.onclick = async () => {
     if (!proposalId || !confirm("Apply these reviewed files as new files in the selected project? Existing files will not be replaced.")) return;
     apply.disabled = true;
+    clearIntegration();
     proposalStatus.textContent = "Applying reviewed files…";
     try {
       const result = await api("apply", { proposalId, proposalFingerprint, projectPath: projectPath.value, approved: true });
@@ -362,6 +478,7 @@ function showPlan(row, draft) {
   };
 }
 function invalidate(id, includeSelf = true, seen = new Set()) {
+  if (!seen.size) clearIntegration();
   if (seen.has(id)) return;
   seen.add(id);
   $("progress").textContent = "";
@@ -426,6 +543,7 @@ async function preview(text, saved = null) {
       assignments.placeholder = "src/cart.js\ntest/cart.test.js";
       assignments.value = previous?.assignments ?? "";
       assignments.oninput = () => {
+        clearIntegration();
         const assigned = rows.some(r => r.assignments.value.trim());
         for (const other of rows) {
           other.proposal?.reset();
@@ -548,6 +666,7 @@ $("batch").onclick = async () => {
   $("controls").disabled = true;
   $("stop").hidden = false;
   $("stop").onclick = () => stop.abort();
+  clearIntegration();
   $("progress").textContent = "Checking ownership and generating proposals…";
   for (const row of rows) {
     row.proposal.reset();
@@ -564,6 +683,7 @@ $("batch").onclick = async () => {
       else if (outcome.status === "skipped") row.state.textContent = "Blocked by " + outcome.blockedBy.join(", ");
       else row.state.textContent = "Stopped";
     }
+    if (report.integration) renderIntegration(report);
     const {succeeded,total} = report.summary;
     $("progress").textContent = succeeded + " of " + total + " proposals ready. No project files written." +
       (succeeded < total ? " Resolve errors and retry to reuse matching proposals." : "");

@@ -614,3 +614,129 @@ test("batch respects sharing consent and passes only the direct parent's message
   assert.deepEqual(second.sharedCode,input.sharedCode);
   assert.equal(second.projectDecisions,"Use REST");
 });
+
+async function integrationFixture(t, dependency = "./api.js") {
+  const app = await fixture(t, [], async (_,messages) => {
+    const {assignedPaths} = JSON.parse(messages[1].content);
+    const files = assignedPaths.map(name => ({path:name,content:name === "src/api.js"
+      ? "export const api = 1;" : 'import { api } from "' + dependency + '";\nthrow Error("never execute");'}));
+    return JSON.stringify({files});
+  });
+  const tasks = [job(app,901,["src/api.js"]),job(app,902,["src/ui.js"],["WW-901"])];
+  const report = await (await batch(app,tasks)).json();
+  const request = {integrationId:report.integration.id,projectPath:app.projectRoot};
+  const inspect = (extra={}) => app.send("integration/inspect",{...request,...extra});
+  const apply = (extra={}) => app.send("integration/apply",{...request,approved:true,...extra});
+  return {app,tasks,report,inspect,apply};
+}
+
+test("combined review binds all owners, approval and one destination without executing source", async t => {
+  const {app,report,inspect,apply} = await integrationFixture(t);
+  assert.equal(report.integration.links[0].owner,"WW-901");
+  assert.equal((await apply()).status,400);
+  const checked = await (await inspect()).json();
+  assert.equal(checked.ready,true);
+  assert.deepEqual(checked.files.map(f => f.owner),["WW-901","WW-902"]);
+  assert.equal((await apply({approved:"yes"})).status,400);
+  await inspect();
+  const other = path.join(app.temp,"other");
+  fs.mkdirSync(other);
+  assert.equal((await apply({projectPath:other})).status,400);
+  assert.deepEqual(fs.readdirSync(other),[]);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),[]);
+  await inspect();
+  const result = await (await apply({files:[{path:"extra.js",content:"ignored"}]})).json();
+  assert.deepEqual(result.files,["src/api.js","src/ui.js"]);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),["src"]);
+  for (const item of report.tasks) {
+    const file = item.proposal.files[0];
+    assert.equal(fs.readFileSync(path.join(app.projectRoot,file.path),"utf8"),file.content);
+  }
+  assert.equal((await apply()).status,400);
+  assert.equal(app.prompts.length,2);
+});
+
+test("one late collision prevents all combined writes, preserves originals and requires another check", async t => {
+  const {app,inspect,apply} = await integrationFixture(t);
+  await inspect();
+  const dir = path.join(app.projectRoot,"src");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir,"ui.js"),"original");
+  assert.equal((await apply()).status,400);
+  const result = await (await inspect()).json();
+  assert.equal(result.ready,false);
+  assert.equal(result.files[1].ok,false);
+  assert.deepEqual(fs.readdirSync(dir),["ui.js"]);
+  assert.equal(fs.readFileSync(path.join(dir,"ui.js"),"utf8"),"original");
+  fs.unlinkSync(path.join(dir,"ui.js"));
+  assert.equal((await apply()).status,400);
+  await inspect();
+  assert.equal((await apply()).status,200);
+});
+
+test("changing any reviewed proposal invalidates the whole batch", async t => {
+  const {app,report,inspect,apply} = await integrationFixture(t);
+  await inspect();
+  const id = report.tasks[1].proposal.proposalId;
+  fs.writeFileSync(path.join(app.privateRoot,id+".proposal.json"),proposed(["changed.js"]));
+  const response = await apply();
+  assert.equal(response.status,400);
+  assert.match((await response.json()).error,/WW-902 changed/);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),[]);
+});
+
+test("mismatched import spelling needs explicit acknowledgement", async t => {
+  const {report,inspect,apply} = await integrationFixture(t,"./API.js");
+  assert.match(report.integration.links[0].issue,/case differs/);
+  await inspect();
+  assert.equal((await apply()).status,400);
+  await inspect();
+  assert.equal((await apply({linksReviewed:true})).status,200);
+});
+
+test("failed or replaced batches cannot authorize an earlier combined write", async t => {
+  const {app,tasks,inspect,apply} = await integrationFixture(t);
+  await inspect();
+  const replacement = await (await batch(app,tasks)).json();
+  assert.ok(replacement.integration);
+  assert.equal((await apply()).status,400);
+  const integrationId = replacement.integration.id;
+  await inspect({integrationId});
+  await app.send("preview",{text:brief});
+  assert.equal((await apply({integrationId})).status,400);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),[]);
+});
+
+test("partial generation exposes individual proposals only", async t => {
+  const app = await fixture(t, [], proposed(["a.js"]));
+  const result = await (await batch(app,[job(app,901,["a.js"]),job(app,902,["b.js"])])).json();
+  assert.equal(result.summary.succeeded,1);
+  assert.equal(result.integration,undefined);
+  const response = await app.send("integration/inspect",{integrationId:result.tasks[0].proposal.proposalId,projectPath:app.projectRoot});
+  assert.equal(response.status,400);
+});
+
+import { reviewLinks } from "./integration.js";
+
+test("relative link review includes cross-task references, missing files, escapes and scan limits", () => {
+  const input = [
+    {path:"src/lib/api.ts",owner:"WW-901",content:"export const api = 1;"},
+    {path:"src/main.ts",owner:"WW-902",content:[
+      'export {api} from "./lib/api.ts";',
+      'const user = require("./user");',
+      'import("../../external.js");',
+      'import "package";',
+      'import "./lib/api.ts";'
+    ].join("\n")}
+  ];
+  const {links,truncated} = reviewLinks(input);
+  assert.equal(truncated,false);
+  assert.equal(links.length,3);
+  assert.equal(links[0].owner,"WW-901");
+  assert.match(links[1].issue,/No exact match/);
+  assert.match(links[2].issue,/Outside/);
+  const content = Array.from({length:501},(_,i) => 'import "./'+i+'.js";').join("\n");
+  const bounded = reviewLinks([{path:"entry.js",owner:"WW-902",content}]);
+  assert.equal(bounded.truncated,true);
+  assert.equal(bounded.links.length,500);
+});

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { generate, parseSprint } from "./runner.js";
+import { integrationManifest } from "./integration.js";
 import { codeBatch, checkOutput } from "./code-batch.js";
 import { memory, projectDecisions } from "./project-memory.js";
 import { validateSource } from "./shared-code.js";
@@ -225,16 +226,74 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
   }
 
   let runningBatch = false;
+  let integration = null;
+  let generation = 0;
+  function resetIntegration() {
+    generation++;
+    integration = null;
+  }
+
+  function readMember(dir, member) {
+    const file = path.join(dir, member.proposalId + ".proposal.json");
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4 * 1024 * 1024)
+      throw Error("Invalid proposal for " + member.owner);
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (proposalFingerprint(saved) !== member.fingerprint)
+      throw Error(member.owner + " changed after generation. Regenerate and review the batch.");
+    return saved.files.map(f => ({...f,owner:member.owner}));
+  }
+
+  function integratedAction(route, data) {
+    if (!integration || data.integrationId !== integration.id)
+      throw Error("Generate and review a complete current batch first.");
+    const applying = route === "/integration/apply";
+    const prior = integration.inspected;
+    integration.inspected = null;
+    if (applying && data.approved !== true) throw Error("Explicit approval required for the entire batch.");
+    const dir = reviewRoot(privateRoot);
+    const root = selectedProject(data.projectPath, dir);
+    const files = integration.members.flatMap(member => readMember(dir, member));
+    const checked = inspectFiles(root,files);
+    const ready = checked.every(file => file.ok);
+    const stat = fs.statSync(root,{bigint:true});
+    const identity = JSON.stringify([root,String(stat.dev),String(stat.ino)]);
+    if (!applying) {
+      if (ready) integration.inspected = identity;
+      return {ready, projectPath:root, files:checked.map(({path,ok,reason},i) =>
+        ({path,owner:files[i].owner,ok,reason}))};
+    }
+    if (identity !== prior) throw Error("Check this exact batch against the selected folder before approval.");
+    if (!ready) throw Error("The target changed. Check the entire batch again.");
+    if ((integration.truncated || integration.links.some(link => link.issue)) && data.linksReviewed !== true)
+      throw Error("Review unresolved imports before applying.");
+    if (selectedProject(data.projectPath,dir) !== root) throw Error("Project folder changed.");
+    resetIntegration();
+    inspections.clear();
+    return {projectPath:root, files:applyFiles(root,files)};
+  }
   async function handle(route, data, signal, ownedPaths) {
+    if (route === "/integration/inspect" || route === "/integration/apply")
+      return integratedAction(route,data);
     if (route === "/batch") {
       if (runningBatch) throw Error("A code batch is already running.");
       runningBatch = true;
+      resetIntegration();
+      const current = generation;
       try {
-        return await codeBatch(data, catalog, pathProblem, task => handle("/proposal", {
+        const report = await codeBatch(data, catalog, pathProblem, task => handle("/proposal", {
           brief:task.brief, key:task.key, plan:task.plan, handoffs:task.handoffs,
           decisions:data.decisions, memoryApproved:data.memoryApproved,
           sharedCode:data.sharedCode, shareApproved:data.shareApproved
         }, signal, task.paths), signal);
+        if (current === generation && !signal.aborted) {
+          integration = integrationManifest(report,randomUUID());
+          if (integration) {
+            const {id,links,truncated} = integration;
+            report.integration = {id,links,truncated};
+          }
+        }
+        return report;
       } finally { runningBatch = false; }
     }
     if (route.startsWith("/memory/")) return memory(reviewRoot(privateRoot), route, data);
@@ -245,6 +304,7 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
       return models;
     }
     if (route === "/preview") {
+      resetIntegration();
       inspections.clear();
       return parseSprint(data.text);
     }
@@ -286,6 +346,7 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
       }
       const verifiedProject = selectedProject(data.projectPath, dir);
       if (verifiedProject !== projectRoot) throw Error("The selected project folder changed during approval. Check it again.");
+      resetIntegration();
       const applied = applyFiles(verifiedProject, proposal.files);
       inspections.delete(inspectionKey);
       return { projectPath: projectRoot, files: applied };
