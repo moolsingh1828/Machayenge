@@ -7,17 +7,16 @@
 - A separate button requests a metadata-only inventory through `repository-index.js`. It shows filtered relative paths and byte sizes, capped at 200 entries. Inventory is not included in model requests or sent to the hosted site.
 - Existing-file, protected-path, traversal, device-name, duplicate, and symlink checks are in place. Generated content is previewed as text and is never run by this flow.
 
+- Testing runs one approved Node test at a time. Local Ollama can propose up to three repairs per run. Review, application, retesting, and rollback are separate actions with private history.
+
 ## Existing independent work
 
-- `orchestration.js` is a standalone, low-level dependency-aware callback scheduler. It is not connected to the studio or runner and does not provide a sandbox.
+- `orchestration.js` is a standalone, low-level dependency-aware callback scheduler. The studio uses it for planning. It provides no sandbox.
 - The hosted v3 board is a manual checklist backed by browser `localStorage`. It is not an AI service and does not execute tasks or model responses.
 
 ## Future work
 
-- Integrate the standalone scheduler with the studio or runner.
-- Add a test-and-repair workflow capped at three attempts.
-- Add durable execution history.
-- Define and verify trustworthy sandboxing before any generated-code execution feature.
+- Verify sandboxing before supporting untrusted code.
 - Complete real-model end-to-end QA with trusted localhost models.
 
 ## Limitations and validation status
