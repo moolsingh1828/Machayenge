@@ -12,7 +12,8 @@
 ## Future implementation
 - [x] Launch Studio in Electron with native folder selection, isolated rendering and managed backend shutdown.
 - [ ] Verify Desktop.cmd, menus, file dialogs, tests, GitHub links and shutdown on native Windows.
-- [ ] Sprint 9 — deployment automation.
+- [x] Sprint 9 — staging preflight, approved deployment, verification and rollback.
+- [ ] Verify live upload and rollback in an authorized Cloudflare staging account.
 - [ ] Sprint 10 — Windows installer and verification.
 
 - [x] Preview a staged Git snapshot and separately approve GitHub branch publication and draft PR creation.
