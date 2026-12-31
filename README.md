@@ -14,6 +14,19 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 6 · Testing and debugging
+
+**Use only trusted, stable projects.** Read the test and everything it loads first, including generated code. Tests run with your account permissions and can access files, the network and other processes. Command restrictions, a minimal environment and time limits do not sandbox a project. Keep a separate backup and use one studio instance per project.
+
+1. Open **Testing & debugging** and enter an absolute project directory. **Find tests & history** scans the first 500 indexed files. Use simple filenames with letters, digits, underscores, dots and hyphens. Choose one `.test` or `.spec` file ending in `.js`, `.mjs` or `.cjs`. Hidden paths, linked files and protected names are excluded.
+2. Confirm the displayed command. The studio launches its own Node executable directly with fixed test options. No shell, package scripts or custom flags are accepted. Tests have a 30-second default timeout and the runner has a 45-second limit and 512 KiB per output stream. Descendants may outlive the runner. Check the exit status, counts, duration and inferred failure category. Zero passing tests never counts as success.
+3. For a failure, refresh models and choose a trusted local Ollama model on port 11434. A small quantized model such as `qwen2.5-coder:3b` is a starting point for CPU use. Preview one existing non-test JavaScript source (UTF-8, up to 32 KiB). Remove secrets first. Detection is incomplete. **Request repair** sends the approved source and failure summary including numeric trace positions. Raw logs, test names and project paths are omitted. The limited context can lead to incorrect suggestions.
+4. Review the explanation, original and full replacement. Every model request counts toward the three attempts per run, including malformed answers. Reload history after errors. Applying a proposal replaces that one file after a separate confirmation. It never starts a test. **Retest** requires another confirmation and retains the attempt count. Starting a new run creates independent history.
+5. Reopen a run from **Run history** after restarting. Roll back the most recent applied change first. Apply and rollback refuse unexpected content changes. Replacing a file may change filesystem metadata. Keep the tree stable because concurrent junction changes can race path checks.
+
+Run records in `~/.machayenge/reviews/tests-*.json` contain results, event timestamps, proposals and original source for rollback. Keep them private. Removing a record also removes its backups. If interrupted between file replacement and history update, compare the file with the saved proposal and recover manually. The hosted board has no testing endpoints.
+
+
 ### Sprint 5 · Combined project review
 
 1. Generate assigned files for the entire sprint. When all tasks succeed, **Combined project review** lists each proposed file with its task ID and full source. Incomplete batches keep individual previews. Resolve the failed tasks and retry to include them.

@@ -12,9 +12,10 @@
 ## Future implementation
 
 - [x] Connect the standalone `orchestration.js` scheduler to the studio or runner.
-- [ ] Design a test-and-repair flow with a hard maximum of three attempts.
-- [ ] Add execution history with clear review and privacy boundaries.
-- [ ] Establish trustworthy sandboxing before considering generated-code execution.
+- [x] Implement an approval-gated Node test and Ollama repair flow with a hard maximum of three attempts.
+- [x] Add execution history with clear review and privacy boundaries.
+- [ ] Establish trustworthy sandboxing before running untrusted tests or generated code.
+- [ ] Verify Sprint 6 on Windows with a local CPU model, including malformed output, locked files, restart, retest and rollback.
 
 ## Hosted board boundary
 

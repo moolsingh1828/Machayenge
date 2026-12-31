@@ -23,6 +23,7 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 </style></head>
 <body><main>
 <header><strong>Machayenge</strong><small>● Local studio</small></header>
+<a href="#testing">Testing &amp; debugging</a>
 <h1>Plan a sprint</h1>
 <p>Turn a requirement into an implementation plan and test cases. You review each draft before making changes.</p>
 <fieldset id="controls">
@@ -84,12 +85,124 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <button id="stop" hidden>Stop after active requests</button>
 <output id="progress" role="status"></output>
 <p>Use trusted local models only. Each selected server receives the full brief. Private plans and proposals stay in your user folder under .machayenge/reviews.</p>
+<section id="testing">
+<h2>Testing &amp; debugging</h2>
+<p>Trusted projects only. Tests and imports run with your account permissions. Review the files first. No sandbox.</p>
+<fieldset id="testControls">
+<label>Absolute project folder <input id="testRoot" size="36" placeholder="C:\Projects\my-app"></label>
+<button id="scanTests">Find tests &amp; history</button>
+<div id="testList"></div>
+<div id="testReport" class="proposal-file"></div>
+</fieldset>
+<output id="testStatus" role="status"></output>
+</section>
 </main>
 <script nonce="NONCE_VALUE" type="module">
 import { readSelection } from "./shared-code.js";
 import { planSprint } from "./sprint.js";
 const $ = id => document.getElementById(id);
 let models = [], rows = [];
+const report = $("testReport");
+const list = $("testList");
+function testButton(box, label, fn) {
+  add(box,"button",label).onclick = async () => {
+    $("testControls").disabled = true;
+    $("testStatus").textContent = "Working…";
+    try {
+      await fn();
+      $("testStatus").textContent = "";
+    } catch (error) {
+      $("testStatus").textContent = error.message;
+    } finally { $("testControls").disabled = false; }
+  };
+}
+function choices(box,label,values) {
+  const select = add(add(box,"label",label + " "),"select","");
+  for (const value of values) select.add(new Option(value,value));
+  return select;
+}
+function outcome(result) {
+  if (!result) return "Awaiting retest";
+  return result.category + " · " + result.passed + " passed · " + result.failed +
+    " failed · " + result.skipped + " skipped · " + result.ms + " ms · exit " + (result.exit ?? "interrupted");
+}
+$("testRoot").oninput = () => { list.replaceChildren(); report.replaceChildren(); };
+async function scanTests(selected) {
+  const projectPath = $("testRoot").value;
+  const call = (action, fields) => api("testing/" + action,{projectPath,...fields});
+  const {tests,sources,history,truncated} = await call("list");
+  list.replaceChildren();
+  report.replaceChildren();
+  if (truncated) add(list,"p","Partial inventory. Choose a smaller project folder.");
+  const approveRun = test => confirm("Run reviewed tests and imports with your user permissions?\n" +
+    projectPath + "\nnode --test --test-reporter=tap --test-timeout=30000 ./" + test);
+  if (tests.length) {
+    const test = choices(list,"Test",tests);
+    testButton(list,"Run test",async () => {
+      if (approveRun(test.value)) await scanTests(await call("run",{test:test.value,approved:true}));
+    });
+  } else add(list,"p","No .test or .spec JavaScript files found.");
+  if (history.length) {
+    const menu = add(list,"details","");
+    add(menu,"summary","Run history (" + history.length + ")");
+    for (const entry of history) testButton(menu,entry.updated + " · " + entry.test + " · " + outcome(entry.result),
+      async () => show(await call("open",{id:entry.id})));
+  }
+  if (selected) show(selected);
+  function show(run) {
+    report.replaceChildren();
+    const {id,version,test,result,proposal,rollback,attempts} = run;
+    const act = async (action,fields) => scanTests(await call(action,{id,version,approved:true,...fields}));
+    add(report,"h3",test + " · " + outcome(result));
+    if (result?.locations.length) add(report,"p","Trace positions (line, column) · " +
+      result.locations.map(pair => pair.join(", ")).join(" · "));
+    add(report,"p",attempts + " of 3 repair attempts used");
+    const events = add(report,"details","");
+    add(events,"summary","Test and repair timeline");
+    for (const e of run.events) add(events,"p",e.at + " · " + e.event + (e.result ? " · " + outcome(e.result) : ""));
+    testButton(report,"Retest",async () => { if (approveRun(test)) await act("retest"); });
+    if (rollback) testButton(report,"Roll back " + rollback,async () => {
+      if (confirm("Restore the saved original of " + rollback + " in " + projectPath + "?")) await act("rollback");
+    });
+    if (proposal) {
+      add(report,"h3","Proposed repair · " + proposal.name);
+      add(report,"p",proposal.analysis);
+      add(report,"b","Original");
+      add(report,"pre",proposal.before);
+      add(report,"b","Replacement");
+      add(report,"pre",proposal.content);
+      testButton(report,"Apply reviewed repair",async () => {
+        if (confirm("Replace " + proposal.name + " in " + projectPath + " with the reviewed text?")) await act("apply");
+      });
+    }
+    if (!result || result.category === "passed" || attempts >= 3 || !sources.length) return;
+    add(report,"p","Select the source to repair. Check the preview for secrets before sharing.");
+    const file = choices(report,"Source",sources);
+    const preview = add(report,"div","");
+    file.onchange = () => preview.replaceChildren();
+    testButton(report,"Preview source",async () => {
+      const name = file.value;
+      const {content} = await call("preview",{id,version,name});
+      preview.replaceChildren();
+      add(preview,"pre",content);
+      const options = models.filter(m => m.port === 11434);
+      if (!options.length) return add(preview,"p","Refresh models above, then preview again to use Ollama.");
+      const model = choices(preview,"Ollama",options.map(m => m.model));
+      testButton(preview,"Request repair",async () => {
+        const key = options[model.selectedIndex].key;
+        if (confirm("Share the displayed source and test summary with " + model.value + "? This uses one attempt."))
+          await act("debug",{name,content,key});
+      });
+    });
+  }
+}
+$("scanTests").onclick = async () => {
+  $("testControls").disabled = true;
+  $("testStatus").textContent = "Scanning…";
+  try { await scanTests(); $("testStatus").textContent = ""; }
+  catch (error) { $("testStatus").textContent = error.message; }
+  finally { $("testControls").disabled = false; }
+};
 let snapshot = [];
 function clearSources() {
   snapshot = [];
