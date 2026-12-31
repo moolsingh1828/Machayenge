@@ -24,6 +24,7 @@ async function validate(input) {
     const parsed = parseSprint(brief);
     if (parsed.length !== 1 || !Array.isArray(row.dependencies)) throw Error("Invalid saved task.");
     return {id:parsed[0].id, brief:parsed[0].brief, dependencies:row.dependencies,
+      ...(row.assignments ? {assignments:text(row.assignments, 8100)} : {}),
       key:text(row.key, 1024), plan:text(row.plan, 150000), message:text(row.message, 2000)};
   });
   // Pre-abort validates the graph without scheduling any work.

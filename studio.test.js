@@ -20,7 +20,7 @@ async function fixture(t, files, reply) {
     if (options.body) prompts.push(JSON.parse(options.body).messages);
     if (url.endsWith("/v1/models")) return Response.json({ data: [{ id: "test-local" }] });
     if (url.endsWith("/v1/chat/completions"))
-      return Response.json({ choices: [{ message: { content: reply ?? JSON.stringify({ files }) } }] });
+      return Response.json({ choices: [{ message: { content: typeof reply === "function" ? await reply(url,JSON.parse(options.body).messages) : reply ?? JSON.stringify({ files }) } }] });
     throw Error("Unexpected local model route " + url);
   };
   const server = studio(privateRoot, request);
@@ -37,7 +37,7 @@ async function fixture(t, files, reply) {
     method: "POST", headers: { origin, "x-studio": token }, body: JSON.stringify(data)
   });
   const models = await (await send("models")).json();
-  return { prompts, origin, send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
+  return { models, prompts, origin, send, temp, privateRoot, projectRoot, key: models[0].key, page, calls };
 }
 
 async function propose(app, plan = "Reviewed plan") {
@@ -491,4 +491,126 @@ test("messages and decisions require consent and have independent cache identiti
   await app.send("draft",{...input,decisions:"Use paise"});
   await app.send("draft",{...input,handoffs:[{...input.handoffs[0],message:"Use amount"}]});
   assert.equal(app.prompts.length,3);
+});
+
+function job(app, n, paths, dependencies = [], provider = 0) {
+  return {brief:brief.replace("901",String(n)), key:app.models[provider].key,
+    plan:"Reviewed plan " + n, message:"", paths, dependencies};
+}
+const batch = (app,tasks) => app.send("batch",{reviewed:true,tasks});
+const proposed = paths => JSON.stringify({files:paths.map(path => ({path,content:"export const ready = true;"}))});
+
+test("batch validates all owners, graph, model and approvals before generation", async t => {
+  const app = await fixture(t, []);
+  const a = job(app,901,["src/Cart.js"]);
+  assert.equal((await app.send("batch",{tasks:[a]})).status,400);
+  for (const paths of [["SRC/cart.js"],["src"],["src/cart.js/test"],["a","A"],["../outside"],[".env/dev"],
+      [".git/config"],["dir/aux.js"],["C:/x"],["x\\y"],["key.pem"],["docs."],[]]) {
+    const response = await batch(app,[a,job(app,902,paths)]);
+    assert.equal(response.status,400,JSON.stringify(paths));
+  }
+  const b = job(app,902,["src/view.js"],["WW-901"]);
+  for (const tasks of [[a,a],[a,{...b,key:"missing"}],[{...a,dependencies:["WW-902"]},b],
+      [a,{...b,dependencies:["WW-999"]}],[{...a,message:"private"},b]]) {
+    assert.equal((await batch(app,tasks)).status,400);
+  }
+  assert.equal(app.prompts.length,0);
+});
+
+test("assigned code jobs overlap on two servers, serialize per server and reuse only matching assignments", async t => {
+  const busy = new Set();
+  let peak = 0;
+  const app = await fixture(t, [], async (url,messages) => {
+    const {assignedPaths} = JSON.parse(messages[1].content);
+    assert.ok(!busy.has(url));
+    busy.add(url);
+    peak = Math.max(peak,busy.size);
+    await new Promise(resolve => setImmediate(resolve));
+    busy.delete(url);
+    return proposed(assignedPaths);
+  });
+  const tasks = [job(app,901,["src/a.js","test/a.js"]), job(app,902,["src/b.js"]),job(app,903,["src/c.js"],[],1)];
+  const result = await (await batch(app,tasks)).json();
+  assert.equal(result.summary.succeeded,3);
+  assert.equal(peak,2);
+  assert.deepEqual(result.tasks.map(row=>row.id),["WW-901","WW-902","WW-903"]);
+  assert.deepEqual(result.tasks[0].proposal.files.map(file=>file.path),tasks[0].paths);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),[]);
+  const first = result.tasks[0].proposal;
+  const target = {proposalId:first.proposalId,proposalFingerprint:first.proposalFingerprint,projectPath:app.projectRoot};
+  assert.equal((await app.send("apply",{...target,approved:true})).status,400);
+  assert.equal((await app.send("inspect",target)).status,200);
+  assert.equal((await app.send("apply",target)).status,400);
+  assert.deepEqual(fs.readdirSync(app.projectRoot),[]);
+  assert.equal((await app.send("apply",{...target,approved:true})).status,200);
+  assert.deepEqual(fs.readdirSync(path.join(app.projectRoot,"src")),["a.js"]);
+  const again = await (await batch(app,tasks)).json();
+  assert.ok(again.tasks.every(row => row.proposal.cached));
+  tasks[0].paths = ["src/new.js"];
+  const changed = await (await batch(app,tasks)).json();
+  assert.equal(changed.tasks[0].proposal.cached,false);
+  assert.equal(app.prompts.length,4);
+});
+
+test("wrong outputs cannot be saved, dependent work skips and independent tasks finish", async t => {
+  const app = await fixture(t, [], async (_,messages) => {
+    const {assignedPaths} = JSON.parse(messages[1].content);
+    if (assignedPaths[0] === "ok.js") return proposed(assignedPaths);
+    return proposed(["wrong.js"]);
+  });
+  const result = await (await batch(app,[job(app,901,["a.js"]),job(app,902,["b.js"],["WW-901"]),job(app,903,["ok.js"])])).json();
+  assert.deepEqual(result.tasks.map(t=>t.status),["failed","skipped","succeeded"]);
+  assert.equal(app.prompts.length,2);
+  const savedId = result.tasks[2].proposal.proposalId;
+  const records = fs.readdirSync(app.privateRoot);
+  assert.deepEqual(records.sort(),[savedId+".json",savedId+".proposal.json"]);
+  for (const name of records) {
+    const record = JSON.parse(fs.readFileSync(path.join(app.privateRoot,name),"utf8"));
+    assert.deepEqual(record.files.map(f => f.path),["ok.js"]);
+  }
+  assert.match(result.tasks[0].error.message,/assigned file/);
+});
+
+test("batch rejects duplicate, omitted and extra outputs including mismatched cached files", async t => {
+  const app = await fixture(t, [], proposed(["a.js","b.js"]));
+  for (const paths of [["a.js"],["a.js","b.js","c.js"],["A.js","b.js"]]) {
+    const result = await (await batch(app,[job(app,901,paths)])).json();
+    assert.equal(result.summary.failed,1);
+  }
+  const task = job(app,901,["a.js","b.js"]);
+  const result = await (await batch(app,[task])).json();
+  const file = path.join(app.privateRoot,result.tasks[0].proposal.proposalId+".proposal.json");
+  fs.writeFileSync(file,proposed(["a.js","a.js"]));
+  const retry = await (await batch(app,[task])).json();
+  assert.equal(retry.tasks[0].status,"failed");
+  assert.equal(app.prompts.length,4);
+});
+
+test("checkpoint restores path assignments without restoring generation approval", async t => {
+  const app = await fixture(t, []);
+  const input = checkpoint(app.key);
+  input.tasks[0].assignments = "src/api.js\ntest/api.js";
+  const saved = await (await app.send("memory/save",{...input,reviewed:true})).json();
+  const result = await (await app.send("memory/open",{id:saved.id})).json();
+  assert.equal(result.tasks[0].assignments,input.tasks[0].assignments);
+  assert.equal(result.reviewed,undefined);
+});
+
+test("batch respects sharing consent and passes only the direct parent's message", async t => {
+  const app = await fixture(t, [], async (_,messages) => proposed(JSON.parse(messages[1].content).assignedPaths));
+  const parent = job(app,901,["api.js"]);
+  parent.message = "Use total in cents";
+  const tasks = [parent,job(app,902,["ui.js"],["WW-901"],1)];
+  const input = {reviewed:true,tasks,memoryApproved:true,decisions:"Use REST",
+    sharedCode:[{name:"cart.js",content:"export const cart = [];"}]};
+  const denied = await (await app.send("batch",input)).json();
+  assert.equal(denied.summary.failed,1);
+  assert.equal(app.prompts.length,0);
+  const result = await (await app.send("batch",{...input,shareApproved:true})).json();
+  assert.equal(result.summary.succeeded,2);
+  const [first,second] = app.prompts.map(p=>JSON.parse(p[1].content));
+  assert.equal(first.taskMessages,undefined);
+  assert.deepEqual(second.taskMessages,[{from:"WW-901",message:parent.message}]);
+  assert.deepEqual(second.sharedCode,input.sharedCode);
+  assert.equal(second.projectDecisions,"Use REST");
 });

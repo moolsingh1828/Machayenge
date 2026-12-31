@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { generate, parseSprint } from "./runner.js";
+import { codeBatch, checkOutput } from "./code-batch.js";
 import { memory, projectDecisions } from "./project-memory.js";
 import { validateSource } from "./shared-code.js";
 import { indexRepository } from "./repository-index.js";
@@ -223,7 +224,19 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
     } catch { return []; }
   }
 
-  async function handle(route, data) {
+  let runningBatch = false;
+  async function handle(route, data, signal, ownedPaths) {
+    if (route === "/batch") {
+      if (runningBatch) throw Error("A code batch is already running.");
+      runningBatch = true;
+      try {
+        return await codeBatch(data, catalog, pathProblem, task => handle("/proposal", {
+          brief:task.brief, key:task.key, plan:task.plan, handoffs:task.handoffs,
+          decisions:data.decisions, memoryApproved:data.memoryApproved,
+          sharedCode:data.sharedCode, shareApproved:data.shareApproved
+        }, signal, task.paths), signal);
+      } finally { runningBatch = false; }
+    }
     if (route.startsWith("/memory/")) return memory(reviewRoot(privateRoot), route, data);
     if (route === "/models") {
       const models = (await Promise.all(providers.map(discover))).flat();
@@ -326,14 +339,19 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
       if (typeof data.plan !== "string" || !data.plan.trim()) throw Error("Review a nonempty plan before generating a file proposal.");
       inspections.clear();
       id = files.length || hasMemory ? hash(["proposal-v2", planId, data.plan]) : hash(["proposal-v1", data.key, task.brief, data.plan]);
+      if (ownedPaths) {
+        id = hash(["owned-v1", planId, data.plan, ownedPaths]);
+        context.assignedPaths = ownedPaths;
+      }
       const proposalFile = path.join(dir, id + ".proposal.json");
       if (fs.existsSync(proposalFile)) {
         const proposal = JSON.parse(fs.readFileSync(proposalFile, "utf8"));
-        return { proposalId: id, proposalFingerprint: proposalFingerprint(proposal), ...proposal, cached: true };
+        if (ownedPaths) checkOutput(parseProposal(JSON.stringify(proposal)), ownedPaths);
+        return { ...proposal, proposalId: id, proposalFingerprint: proposalFingerprint(proposal), cached: true };
       }
     }
     const file = path.join(dir, id + ".json");
-    if (fs.existsSync(file)) return { ...JSON.parse(fs.readFileSync(file, "utf8")), cached: true };
+    if (!proposing && fs.existsSync(file)) return { ...JSON.parse(fs.readFileSync(file, "utf8")), cached: true };
     if (active.has(port)) throw Error("Server busy. Retry after the current task finishes.");
     active.add(port);
     try {
@@ -350,9 +368,12 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
         if (check.status !== 0) throw Error("JavaScript syntax check failed. Refine the plan and retry.");
         Object.assign(review, { plan, filename, source, planId });
       } else if (proposing) {
-        const prompt = proposalInstruction;
+        const prompt = proposalInstruction + (ownedPaths
+          ? " Return exactly one file for every assignedPaths entry, with exact spelling and no additional files."
+          : "");
         const answer = await generate(JSON.stringify({ requirement: task.brief, reviewedPlan: data.plan, ...context }), model, request, port, prompt + sourceRule + memoryRule);
         const proposal = parseProposal(answer);
+        checkOutput(proposal, ownedPaths);
         Object.assign(review, proposal, { proposalId: id, proposalFingerprint: proposalFingerprint(proposal), planId });
         const target = path.join(dir, id + ".proposal.json");
         const temp = target + "." + randomUUID();
@@ -361,7 +382,8 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
         catch (error) {
           if (error.code !== "EEXIST") throw error;
           const existing = JSON.parse(fs.readFileSync(target, "utf8"));
-          return { proposalId: id, proposalFingerprint: proposalFingerprint(existing), ...existing, cached: true };
+          if (ownedPaths) checkOutput(parseProposal(JSON.stringify(existing)), ownedPaths);
+          return { ...existing, proposalId: id, proposalFingerprint: proposalFingerprint(existing), cached: true };
         } finally { try { fs.unlinkSync(temp); } catch {} }
       } else {
         const input = files.length || handoffs.length || hasMemory
@@ -399,7 +421,9 @@ export function studio(root = path.join(os.homedir(), ".machayenge", "reviews"),
         body += chunk;
         if (body.length > 512000) throw Error("Use a smaller sprint export");
       }
-      res.end(JSON.stringify(await handle(req.url, JSON.parse(body))));
+      const controller = new AbortController();
+      if (req.url === "/batch") res.on("close", () => controller.abort());
+      res.end(JSON.stringify(await handle(req.url, JSON.parse(body), controller.signal)));
     } catch (err) { res.writeHead(400).end(JSON.stringify({error:err.message})); }
   });
   return server;

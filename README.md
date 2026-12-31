@@ -14,6 +14,16 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 4 · Generate code for multiple tasks
+
+1. Import a sprint, choose models and dependencies, then generate and review each plan. For parallel work, choose models on two different local servers. One server processes one request at a time.
+2. Enter **Assigned files** on every task. Use exact, new project-relative paths, one per line. For example, give WW-001 `src/cart.js` and WW-002 `test/cart.test.js`. Link WW-002 to WW-001 if it needs the first task to succeed. File assignments survive checkpoint saves.
+3. Choose **Generate assigned files** and confirm after review. The studio checks all assignments before calling a model. It rejects duplicate names across the batch, case aliases, file/folder collisions, protected paths and traversal. The batch accepts up to 20 tasks with 1–20 paths each. Use forward slashes and simple ASCII filenames. The request limit is 512,000 characters.
+4. Review the returned proposals. Each must contain every assigned path exactly once with no extras. A failure blocks dependent tasks. Independent tasks continue. Retry to reuse successful matching proposals. Stopping the batch stops scheduling after disconnect, but active requests can finish and save private results.
+5. Check the target folder and explicitly approve each proposal separately. Generation does not create files in the target project, execute generated code or combine proposals. Check the same target for each task if they belong to one project.
+
+Ownership applies within one batch. It does not reserve files against other applications or studio processes. Changing an assignment clears the displayed proposals. Clear all assignments to re-enable individual multi-file proposals. Model inputs include the reviewed plan, that task's assigned paths, approved shared code, decisions and direct handoff messages. Generated files are kept for review and are not automatically forwarded to other models.
+
 ### Sprint 3 · Messages, decisions and local checkpoints
 
 1. Preview a task or import a sprint. Enter a project name and any decisions that should guide all models. Link tasks under **Choose upstream plans**. Each task can send a short handoff to its direct dependents. A model can suggest one by ending its answer with a single HANDOFF line. Older saved drafts may need a manually entered message.
