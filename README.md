@@ -14,6 +14,15 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 9 · Cloudflare staging
+
+Deployment targets the separate public **machayenge-staging** Worker on workers.dev. It never modifies the production Worker or reads production routes and bindings. Use a dedicated staging account with workers.dev enabled and reserve this Worker name for Machayenge.
+
+1. Use Node 24 for deployment tooling. Run `npm ci --prefix deployment` to install locked Wrangler dependencies separately from Electron. Commit the intended changes, run `npm test`, then run `npm run deploy -- check`. The staging preflight workflow runs these checks on pull requests without deployment credentials.
+2. Review the commit and manifest. The dry run reads Git blobs from HEAD, ignoring uncommitted edits. Only the four regular files in `site/` are eligible. Review them for private data before publishing. The approval digest covers the commit, staging configuration and file hashes. It identifies the reviewed snapshot and is not a password.
+3. For an authorized upload, provide `CLOUDFLARE_ACCOUNT_ID` and a scoped `CLOUDFLARE_API_TOKEN` with Workers Scripts write access through your secure environment. Keep credentials out of the repository, command arguments and test jobs. Confirm the account separately. Run `npm run deploy -- stage APPROVAL` with the exact digest from your local check. The command repeats the dry run, publishes to staging, then verifies the bytes at `/`, `/v3`, `/allocator.js` and `/github.js` up to three times.
+4. Check `~/.machayenge/staging.jsonl` for attempted and verified releases. An upload can succeed even when verification fails. Check Cloudflare before retrying. To restore a known good snapshot, run `npm run deploy -- review-rollback FULL_COMMIT_SHA` using a verified ancestor in your local history. Inspect the manifest, then run `npm run deploy -- rollback FULL_COMMIT_SHA APPROVAL`. This republishes the old public assets using the current staging configuration and leaves Git history unchanged.
+
 ### Sprint 8 · Electron desktop
 
 Use Node.js 22.12+ with npm. In the checkout root run `npm ci`, then `npm run desktop`. On Windows, you can also double-click **Desktop.cmd** after installation. First launch downloads the pinned Electron runtime if needed. Allow access to the npm registry and official Electron releases. A graphical desktop and working Chromium sandbox are required. The existing **Studio.cmd** and `node studio.js` browser workflow still work without Electron.
@@ -150,7 +159,7 @@ Repeat the command to retry failed tasks. Completed drafts are reused for identi
 
 ## Deploy the planner
 
-Choose the **main** branch of [Machayenge](https://github.com/moolsingh1828/Machayenge), a static site with no framework, no build command and **site** as the publish directory relative to repository root. If your host requires a build command, use `node --version`. A manual upload needs only the contents of `site/`. Publish all three public files including `github.js`. No environment variables are needed. Never publish the generated `local/` directory or a Git snapshot.
+Choose the **main** branch of [Machayenge](https://github.com/moolsingh1828/Machayenge), a static site with no framework, no build command and **site** as the publish directory relative to repository root. If your host requires a build command, use `node --version`. A manual upload needs only the contents of `site/`. Publish all four public files including `github.js` and `v3.html`. No environment variables are needed. Never publish the generated `local/` directory or a Git snapshot.
 
 Open the deployment in a desktop or mobile browser. Each browser profile and origin stores an independent board. Hosting serves the same application to multiple visitors. It does not synchronize task changes or quotas between them. Keep one editing tab open. Use Reports to back up your board regularly.
 
