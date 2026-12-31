@@ -14,6 +14,15 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 3 · Messages, decisions and local checkpoints
+
+1. Preview a task or import a sprint. Enter a project name and any decisions that should guide all models. Link tasks under **Choose upstream plans**. Each task can send a short handoff to its direct dependents. A model can suggest one by ending its answer with a single HANDOFF line. Older saved drafts may need a manually entered message.
+2. Review outgoing messages. Select **Allow decisions and task messages** to include them in generation, including messages generated during that run. Leave it unchecked to pause tasks that need those fields. Review, allow and generate again to resume. Selected upstream plans still follow the existing dependency rules. Answers may repeat upstream material. Use trusted models.
+3. Select **Save checkpoint** before leaving. Each explicit save creates a new local version with briefs, dependencies, model choices, plans, handoffs and decisions. Save after editing to preserve changes. A checkpoint holds up to 100 tasks and must fit within the studio request limit of 512,000 characters. Change decisions before drafting because changing them invalidates existing plans.
+4. After restarting the studio, expand **Resume a saved sprint**, list checkpoints, select one and open it. If source was attached, reselect the same files in the same order under **Original source files**. The content fingerprint must match. Opening does not generate anything. Review restored plans, reapprove sharing where needed and select **Generate plans** to run unfinished tasks. If a model is offline, refresh after starting it or choose another model. Replacing a model clears affected plans.
+
+Checkpoints are plain JSON files named memory-*.json in the private reviews directory. Keep this folder private. Plans and notes can contain sensitive text. Raw file attachments, target folders, generated file proposals, approvals and active model requests are excluded. Code drafts and proposals retain their existing separate caches. Checkpoints are local to the machine and are never uploaded by the hosted board.
+
 ### Sprint 2 · Share repository code
 
 1. Preview a requirement or import a sprint. Under **Shared code**, choose up to eight UTF-8 source files (32 KiB total) from your project. Use unique filenames. Select all desired files together because a new selection replaces the previous one.

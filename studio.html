@@ -21,7 +21,16 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <header><strong>Machayenge</strong><small>● Local studio</small></header>
 <h1>Plan a sprint</h1>
 <p>Turn a requirement into an implementation plan and test cases. You review each draft before making changes.</p>
-<fieldset id="controls"><section>
+<fieldset id="controls">
+<details><summary>Resume a saved sprint</summary>
+<p>Open a private checkpoint. If it used shared code, select the same files again below. No attachments or approvals are saved.</p>
+<div class="row"><button id="listMemory">List checkpoints</button>
+<select id="checkpoints" aria-label="Saved checkpoints"></select>
+<button id="openMemory">Open checkpoint</button></div>
+<label>Original source files if required <input id="restoreFiles" type="file" multiple></label>
+</details>
+<output id="memoryStatus" role="status"></output>
+<section>
 <label for="idea"><b>What do you want to build?</b></label>
 <textarea rows="3" id="idea" placeholder="Add a searchable character library to WinWin"></textarea>
 <div class="row"><button id="preview" class="primary">Preview task</button> or
@@ -38,6 +47,16 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <output id="sourceStatus" role="status"></output>
 <div id="sourcePreview"></div>
 <label id="consent" hidden><input type="checkbox" id="approveSources">Share this snapshot with all selected models for this sprint</label>
+</section>
+<section id="memory" hidden>
+<h3>Project memory</h3>
+<label>Project name <input id="projectName" maxlength="80"></label>
+<button id="saveMemory">Save checkpoint</button>
+<p>Each save keeps a private copy of briefs, model choices, dependencies, decisions, messages and plans on this computer. Keep secrets out of these fields.</p>
+<label>Project decisions for all tasks
+<textarea id="decisions" maxlength="6000" rows="3" placeholder="For example, use the existing /api/cart response format."></textarea></label>
+<p>Changing decisions clears current drafts. Task messages go only to direct dependents, including during the same run. Plans still follow the links you select.</p>
+<label><input type="checkbox" id="approveMemory">Allow decisions and task messages to reach selected models</label>
 </section>
 <div id="tasks"></div>
 <button class="primary" id="run" hidden>Generate plans</button>
@@ -74,7 +93,12 @@ $("sources").onchange = async event => {
   if (!selected.length || !resetDrafts()) return;
   $("controls").disabled = true;
   try {
-    snapshot = await readSelection(selected);
+    displaySources(await readSelection(selected));
+  } catch (error) { $("sourceStatus").textContent = error.message; }
+  finally { $("controls").disabled = false; }
+};
+function displaySources(files) {
+  snapshot = files;
     for (const file of snapshot) {
       const details = add($("sourcePreview"), "details", "");
       details.open = true;
@@ -83,10 +107,31 @@ $("sources").onchange = async event => {
     }
     $("sourceStatus").textContent = snapshot.length + " selected. Reselect to refresh after editing files.";
     $("consent").hidden = $("removeSources").hidden = false;
-  } catch (error) { $("sourceStatus").textContent = error.message; }
-  finally { $("controls").disabled = false; }
-};
+}
+
+async function fingerprint(files) {
+  if (!files.length) return "";
+  const bytes = new TextEncoder().encode(JSON.stringify(files));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sharedHandoffs(row) {
+  return [...row.dependencies].map(id => {
+    const upstream = rows.find(r => r.task.id === id);
+    const message = upstream.message.value.trim();
+    return {id, plan:upstream.plan?.value ?? "", ...(message ? {message} : {})};
+  });
+}
+
 async function api(route, data = {}) {
+  if (["draft", "code", "proposal"].includes(route)) {
+    const decisions = $("decisions").value.trim();
+    if (decisions || data.handoffs?.some(h => h.message)) {
+      if (!$("approveMemory").checked) throw Error("Review and allow project decisions and messages to continue.");
+      data = {...data, decisions, memoryApproved:true};
+    }
+  }
   if (snapshot.length && ["draft", "code", "proposal"].includes(route)) {
     if (!$("approveSources").checked) throw Error("Review and approve the shared code or clear it.");
     data = {...data, sharedCode:snapshot, shareApproved:true};
@@ -108,6 +153,10 @@ function populate(row) {
   select.replaceChildren();
   for (const m of models) select.add(new Option(m.label + " · " + m.model, m.key));
   if (models.some(m => m.key === previous)) select.value = previous;
+  else if (previous && row.plan) {
+    select.add(new Option("Saved model offline · choose another or refresh",previous));
+    select.value = previous;
+  }
   else if (models.length) select.value = (models.find(m => m.model === task.owner) || models[0]).key;
   if (previous && previous !== select.value) select.onchange();
   select.disabled = !models.length;
@@ -124,6 +173,10 @@ async function refresh() {
   finally { $("controls").disabled = false; $("run").disabled = !models.length; }
 }
 function clearQueue() {
+  $("memory").hidden = true;
+  $("approveMemory").checked = false;
+  $("projectName").value = $("decisions").value = "";
+  $("memoryStatus").textContent = "";
   clearSources();
   $("workspace").hidden = true;
   $("tasks").replaceChildren();
@@ -131,8 +184,16 @@ function clearQueue() {
   $("run").hidden = true;
   $("notice").textContent = $("progress").textContent = "";
 }
+function showInbox(row) {
+  row.inbox.replaceChildren();
+  for (const item of row.handoffs ?? []) {
+    if (item.message) add(row.inbox, "p", item.id + " → " + row.task.id + " · " + item.message);
+  }
+}
 function showPlan(row, draft) {
   const box = row.result;
+  row.message.value = row.message.value || draft.message || "";
+  showInbox(row);
   box.replaceChildren();
   add(box, "h3", "Review and edit the plan");
   const plan = add(box, "textarea", "");
@@ -301,18 +362,21 @@ function invalidate(id, includeSelf = true, seen = new Set()) {
     if (includeSelf && row.task.id === id) {
       row.result.replaceChildren();
       row.plan = null;
+      row.message.value = "";
+      row.inbox.replaceChildren();
       row.state.textContent = "Ready";
     }
     if (row.dependencies.has(id)) invalidate(row.task.id, true, seen);
   }
 }
-async function preview(text) {
+async function preview(text, saved = null) {
   clearQueue();
   if (!text) { $("notice").textContent = "Enter a requirement or import an approved sprint."; return; }
   $("controls").disabled = true;
   try {
     const tasks = await api("preview", {text});
-    rows = tasks.map(task => {
+    rows = tasks.map((task, index) => {
+      const previous = saved?.tasks[index];
       const card = add($("tasks"), "article", "");
       add(card, "h3", task.id + " · " + task.title);
       const details = add(card, "details", "");
@@ -320,16 +384,18 @@ async function preview(text) {
       add(details, "pre", task.brief);
       const select = add(card, "select", "");
       select.setAttribute("aria-label", "Model for " + task.id);
-      const dependencies = new Set();
+      const dependencies = new Set(previous?.dependencies);
       if (tasks.length > 1) {
         const links = add(card, "details", "");
         const summary = add(links, "summary", "Choose upstream plans (optional)");
+        if (dependencies.size) summary.textContent = "Wait for " + [...dependencies].join(", ");
         add(links, "p", "Selected plans, including edits, go to this model when you generate. Changing a dependency clears downstream drafts and edits.");
         for (const other of tasks) {
           if (other.id === task.id) continue;
           const label = add(add(links, "div", ""), "label", "");
           const check = add(label, "input", "");
           check.type = "checkbox";
+          check.checked = dependencies.has(other.id);
           label.append(other.id + " · " + other.title);
           check.onchange = () => {
             if (check.checked) dependencies.add(other.id);
@@ -340,18 +406,95 @@ async function preview(text) {
         }
       }
       const state = add(card, "output", "Ready");
+      const inbox = add(card, "div", "");
+      const message = add(add(card, "label", "Outgoing handoff to dependent tasks"), "textarea", "");
+      message.maxLength = 2000;
+      message.rows = 2;
+      message.placeholder = "Optional interface details or open questions";
+      message.oninput = () => invalidate(task.id, false);
       const result = add(card, "div", "");
-      select.onchange = () => { $("approveSources").checked = false; invalidate(task.id); };
-      const row = { task, select, state, result, dependencies };
+      select.onchange = () => { $("approveMemory").checked = false; $("approveSources").checked = false; invalidate(task.id); };
+      const row = { task, select, state, result, dependencies, inbox, message };
       populate(row);
+      if (previous?.key) {
+        if (!models.some(m => m.key === previous.key)) {
+          select.add(new Option("Saved model offline · choose another or refresh", previous.key));
+          state.textContent = "Saved model offline";
+        }
+        select.value = previous.key;
+      }
       return row;
     });
+    if (saved) {
+      $("projectName").value = saved.name;
+      $("decisions").value = saved.decisions;
+      rows.forEach((row,i) => {
+        const item = saved.tasks[i];
+        row.message.value = item.message;
+        if (item.plan) {
+          showPlan(row,item);
+          row.state.textContent = "Restored plan · review required";
+        }
+      });
+      for (const row of rows) {
+        row.handoffs = sharedHandoffs(row);
+        if (row.plan) showInbox(row);
+      }
+    }
+    $("memory").hidden = false;
     $("workspace").hidden = false;
     $("run").hidden = false;
     $("run").disabled = !models.length;
-  } catch(e) { $("notice").textContent = e.message; }
+  } catch(e) { if (saved) throw e; $("notice").textContent = e.message; }
   finally { $("controls").disabled = false; }
 }
+let previousDecisions = "";
+$("decisions").onfocus = () => { previousDecisions = $("decisions").value; };
+$("decisions").onchange = () => {
+  if (rows.some(row => row.plan) && !confirm("Changing decisions clears current plans and handoffs. Continue?")) {
+    $("decisions").value = previousDecisions;
+    return;
+  }
+  $("approveMemory").checked = false;
+  const seen = new Set();
+  for (const row of rows) invalidate(row.task.id,true,seen);
+};
+function memoryAction(action) {
+  return async () => {
+    $("controls").disabled = true;
+    try { await action(); }
+    catch (error) { $("memoryStatus").textContent = error.message; }
+    finally { $("controls").disabled = false; }
+  };
+}
+$("saveMemory").onclick = memoryAction(async () => {
+  const saved = await api("memory/save", {
+    name:$("projectName").value, decisions:$("decisions").value, sourceId:await fingerprint(snapshot),
+    tasks:rows.map(row => ({brief:row.task.brief, key:row.select.value,
+      dependencies:[...row.dependencies], message:row.message.value, plan:row.plan?.value ?? ""}))
+  });
+  $("memoryStatus").textContent = "Saved " + saved.name + " · " + new Date(saved.saved).toLocaleString();
+});
+$("listMemory").onclick = memoryAction(async () => {
+  const items = await api("memory/list");
+  $("checkpoints").replaceChildren();
+  for (const item of items)
+    $("checkpoints").add(new Option(item.name + " · " + new Date(item.saved).toLocaleString(),item.id));
+  $("memoryStatus").textContent = items.length + " saved checkpoints";
+});
+$("openMemory").onclick = memoryAction(async () => {
+  const id = $("checkpoints").value;
+  if (!id) throw Error("List checkpoints and choose one first.");
+  if (rows.length && !confirm("Replace this sprint and any unsaved edits?")) return;
+  const saved = await api("memory/open",{id});
+  const files = saved.sourceId ? await readSelection($("restoreFiles").files) : [];
+  if (await fingerprint(files) !== saved.sourceId)
+    throw Error("Select the same source files with unchanged contents in the original order.");
+  $("restoreFiles").value = $("idea").value = "";
+  await preview(saved.tasks.map(t => t.brief).join("\n\n---\n\n"), saved);
+  if (files.length) displaySources(files);
+  $("memoryStatus").textContent = "Opened " + saved.name + ". Review before resuming. No generation started.";
+});
 $("idea").oninput = clearQueue;
 $("preview").onclick = () => {
   const goal = $("idea").value.trim();
@@ -377,19 +520,22 @@ $("run").onclick = async () => {
   };
   try {
     const byId = new Map(rows.map(row => [row.task.id, row]));
+    if (rows.some(row => !models.some(m => m.key === row.select.value)))
+      throw Error("A saved model is offline. Refresh models or select a replacement.");
     const tasks = rows.map(row => ({
       id: row.task.id, dependencies: [...row.dependencies],
       port: models.find(m => m.key === row.select.value).port
     }));
-    const report = await planSprint(tasks, async ({id}, handoffs) => {
+    const report = await planSprint(tasks, async ({id}) => {
       const row = byId.get(id);
       if (row.plan) return row.plan.value;
       row.state.textContent = "Generating…";
+      const handoffs = sharedHandoffs(row);
       row.handoffs = handoffs;
       const draft = await api("draft", {brief:row.task.brief, key:row.select.value, handoffs});
       showPlan(row, draft);
       row.state.textContent = (draft.cached ? "Saved draft" : "New draft") + " · Review required";
-      return draft.plan;
+      return row.plan.value;
     }, stop.signal);
     for (const outcome of report.tasks) {
       const state = byId.get(outcome.id).state;

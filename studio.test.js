@@ -432,3 +432,63 @@ test("code drafts require a plan from the same snapshot", async t => {
   assert.equal((await app.send("code",input)).status,200);
   assert.deepEqual(JSON.parse(app.prompts[1][1].content).sharedCode,input.sharedCode);
 });
+
+function checkpoint(key) {
+  return {
+    name:"Cart", decisions:"Use cents", sourceId:"a".repeat(64),
+    tasks:[
+      {brief, key, dependencies:[], plan:"Edited plan", message:"Send cents"},
+      {brief:brief.replace("901","902"), key, dependencies:["WW-901"], plan:"", message:""}
+    ]
+  };
+}
+
+test("checkpoint versions preserve unfinished tasks, exclude attachments and grant no approvals", async t => {
+  const app = await fixture(t, []);
+  const input = checkpoint(app.key);
+  const first = await (await app.send("memory/save", {...input, approved:true, shareApproved:true,
+    memoryApproved:true, sharedCode:[{name:"hidden.js",content:"sentinel"}], projectPath:app.projectRoot})).json();
+  const second = await (await app.send("memory/save", {...input, decisions:"Changed"})).json();
+  assert.notEqual(first.id,second.id);
+  const items = await (await app.send("memory/list")).json();
+  assert.equal(items.length,2);
+  assert.ok(items.every(x => !x.tasks && !x.decisions));
+  const restored = await (await app.send("memory/open",{id:first.id})).json();
+  assert.deepEqual(restored,{...input,tasks:input.tasks.map((row,i)=>({...row,id:"WW-90"+(i+1)}))});
+  const disk = fs.readFileSync(path.join(app.privateRoot,first.id),"utf8");
+  assert.doesNotMatch(disk,/sentinel|projectPath|approved|Approved/);
+  assert.equal(app.prompts.length,0);
+});
+
+test("checkpoint validation blocks cycles, missing dependencies and non-checkpoint paths", async t => {
+  const app = await fixture(t, []);
+  for (const id of ["../studio.js","other.json","memory-123.json"]) {
+    assert.equal((await app.send("memory/open",{id})).status,400);
+  }
+  for (const id of ["WW-902","WW-999"]) {
+    const input = checkpoint(app.key);
+    input.tasks[0].dependencies = [id];
+    assert.equal((await app.send("memory/save",input)).status,400);
+  }
+  assert.deepEqual(await (await app.send("memory/list")).json(),[]);
+  assert.equal(app.prompts.length,0);
+});
+
+test("messages and decisions require consent and have independent cache identities", async t => {
+  const app = await fixture(t, [], "Build checkout\nHANDOFF: Return total in cents");
+  const input = {brief,key:app.key,decisions:"Use cents",handoffs:[{id:"WW-9010",plan:"Interface",message:"Use total"}]};
+  assert.equal((await app.send("draft",input)).status,400);
+  assert.equal((await app.send("draft",{...input,decisions:""})).status,400);
+  assert.equal(app.prompts.length,0);
+  input.memoryApproved = true;
+  const result = await (await app.send("draft",input)).json();
+  assert.equal(result.plan,"Build checkout");
+  assert.equal(result.message,"Return total in cents");
+  const sent = JSON.parse(app.prompts[0][1].content);
+  assert.equal(sent.projectDecisions,"Use cents");
+  assert.deepEqual(sent.taskMessages,[{from:"WW-9010",message:"Use total"}]);
+  assert.equal((await (await app.send("draft",input)).json()).cached,true);
+  await app.send("draft",{...input,decisions:"Use paise"});
+  await app.send("draft",{...input,handoffs:[{...input.handoffs[0],message:"Use amount"}]});
+  assert.equal(app.prompts.length,3);
+});
