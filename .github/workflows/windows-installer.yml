@@ -1,0 +1,28 @@
+name: Windows installer
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build:windows
+      - name: Verify installed application
+        shell: pwsh
+        run: ./installer/verify.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Machayenge-windows-x64
+          path: dist/Machayenge-*-windows-x64.exe*
+          if-no-files-found: error
+          retention-days: 14

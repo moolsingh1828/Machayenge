@@ -50,7 +50,7 @@ async function open(port) {
 }
 
 function start() {
-  const node = process.env.npm_node_execpath;
+  const node = app.isPackaged ? path.join(process.resourcesPath,"runtime","node.exe") : process.env.npm_node_execpath;
   if (!node || !path.isAbsolute(node)) throw Error("Missing Node runtime.");
   backend = fork(path.join(__dirname,"desktop-server.js"), [], {execPath:node,execArgv:[],windowsHide:true});
   const timer = setTimeout(fail, 15000);
