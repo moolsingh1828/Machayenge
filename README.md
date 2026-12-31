@@ -14,6 +14,14 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 7 · GitHub automation
+
+1. Install Git and GitHub CLI (`gh`) on PATH. Authenticate with `gh auth login` for GitHub.com and verify `gh auth status`. Use an account with contents and pull request write access. Never paste credentials into Studio.
+2. In a trusted checkout with a plain GitHub HTTPS or SSH origin, start from an up-to-date base branch. Stage only reviewed files with Git. Run tests and check `git diff --cached`. Unstaged edits and untracked files are excluded.
+3. In **GitHub automation**, enter the absolute checkout root, a fresh branch such as `feature/cart`, title and description. Preview checks the local index without contacting GitHub. Inspect the destination, base commit, diff and complete files. Secret detection is heuristic. Hidden paths, links, submodules and binary changes are unsupported. Limit each submission to 50 changes and 256 KiB of new file contents.
+4. **Publish new branch** requires confirmation. Studio checks the remote base against local HEAD and rechecks the index. It uploads complete changed blobs through the GitHub API, verifies the resulting Git tree ID, then creates a commit and a new remote ref. Publishing can trigger CI. It never updates existing refs, switches branches or clears the index.
+5. Review the branch and confirm **Open draft pull request** separately. Studio rechecks both tips before submitting. There is no merge action. Other writers can still race these checks. After an error or restart, inspect GitHub before retrying. Uploaded objects can remain even if ref creation fails. For an already published branch, finish the PR on GitHub.
+
 ### Sprint 6 · Testing and debugging
 
 **Use only trusted, stable projects.** Read the test and everything it loads first, including generated code. Tests run with your account permissions and can access files, the network and other processes. Command restrictions, a minimal environment and time limits do not sandbox a project. Keep a separate backup and use one studio instance per project.

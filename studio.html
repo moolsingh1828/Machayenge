@@ -24,6 +24,7 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <body><main>
 <header><strong>Machayenge</strong><small>● Local studio</small></header>
 <a href="#testing">Testing &amp; debugging</a>
+<a href="#github">GitHub automation</a>
 <h1>Plan a sprint</h1>
 <p>Turn a requirement into an implementation plan and test cases. You review each draft before making changes.</p>
 <fieldset id="controls">
@@ -85,6 +86,19 @@ input{font:inherit;padding:10px;max-width:100%;margin:0 8px 10px 0;border:1px so
 <button id="stop" hidden>Stop after active requests</button>
 <output id="progress" role="status"></output>
 <p>Use trusted local models only. Each selected server receives the full brief. Private plans and proposals stay in your user folder under .machayenge/reviews.</p>
+<section id="github">
+<h2>GitHub automation</h2>
+<p>Stage reviewed text files in a trusted checkout first. Preview reads the local index. Publishing uploads complete changed files and creates a new remote branch. Your checkout stays in place.</p>
+<fieldset id="publishControls">
+<label>Checkout root <input id="publishRoot" size="36" placeholder="C:\Projects\my-app"></label>
+<label>New branch <input id="publishBranch" placeholder="feature/cart"></label>
+<label>Commit and PR title <input id="publishTitle" maxlength="120" size="40"></label>
+<label>Draft description<textarea id="publishBody" rows="3" maxlength="4000"></textarea></label>
+<button id="inspectGit">Preview staged changes</button>
+<div id="gitReview" class="proposal-file"></div>
+</fieldset>
+<output id="gitStatus" role="status"></output>
+</section>
 <section id="testing">
 <h2>Testing &amp; debugging</h2>
 <p>Trusted projects only. Tests and imports run with your account permissions. Review the files first. No sandbox.</p>
@@ -103,6 +117,49 @@ import { planSprint } from "./sprint.js";
 const $ = id => document.getElementById(id);
 let models = [], rows = [];
 const report = $("testReport");
+const gitReview = $("gitReview");
+$("publishControls").oninput = () => {
+  gitReview.replaceChildren();
+  $("gitStatus").textContent = "";
+};
+function gitAction(button, fn) {
+  button.onclick = async () => {
+    $("publishControls").disabled = true;
+    $("gitStatus").textContent = "Checking…";
+    try {
+      await fn();
+      $("gitStatus").textContent = "";
+    } catch (error) { $("gitStatus").textContent = error.message; }
+    finally { $("publishControls").disabled = false; }
+  };
+}
+gitAction($("inspectGit"), async () => {
+  gitReview.replaceChildren();
+  const projectPath = $("publishRoot").value;
+  const plan = await api("github/preview", {projectPath,branch:$("publishBranch").value,
+    title:$("publishTitle").value,body:$("publishBody").value});
+  const target = plan.repo + " · " + plan.branch + " → " + plan.base;
+  add(gitReview,"h3",target);
+  add(gitReview,"pre","Base " + plan.parent + "\nStaged tree " + plan.tree);
+  add(gitReview,"p","Review the diff and full files locally for secrets. Publishing can trigger GitHub Actions.");
+  add(gitReview,"pre",plan.diff);
+  const publish = add(gitReview,"button","Publish new branch");
+  gitAction(publish,async () => {
+    if (!confirm("Upload the staged snapshot and create a commit on " + plan.repo + "/" + plan.branch + "?")) return;
+    publish.remove();
+    const result = await api("github/publish",{projectPath,id:plan.id,approved:true});
+    add(gitReview,"p","Published commit " + result.commit);
+    add(gitReview,"a","View branch on GitHub").href = result.url;
+    add(gitReview,"pre",plan.title + "\n" + plan.body);
+    const draft = add(gitReview,"button","Open draft pull request");
+    gitAction(draft,async () => {
+      if (!confirm("Create this draft pull request?\n" + target)) return;
+      draft.remove();
+      const pr = await api("github/draft",{projectPath,id:result.id,approved:true});
+      add(gitReview,"a","View draft pull request").href = pr.url;
+    });
+  });
+});
 const list = $("testList");
 function testButton(box, label, fn) {
   add(box,"button",label).onclick = async () => {

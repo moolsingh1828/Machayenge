@@ -11,6 +11,9 @@
 
 ## Future implementation
 
+- [x] Preview a staged Git snapshot and separately approve GitHub branch publication and draft PR creation.
+- [ ] Verify the GitHub CLI workflow on Windows with a trusted repository.
+
 - [x] Connect the standalone `orchestration.js` scheduler to the studio or runner.
 - [x] Implement an approval-gated Node test and Ollama repair flow with a hard maximum of three attempts.
 - [x] Add execution history with clear review and privacy boundaries.
