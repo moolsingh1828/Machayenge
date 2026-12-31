@@ -14,6 +14,16 @@ With Node 22.12+ installed, double-click **Studio.cmd** on Windows or run `node 
 4. Click **Generate plans**. Separate servers can run in parallel. Each server processes one brief at a time. Review the plans and suggested tests on screen. Generated text is never executed.
 5. Repeat to retry failures. The studio reuses matching drafts saved under `%USERPROFILE%\.machayenge\reviews`. Keep these JSON files private. They contain complete briefs. Move a draft out of that directory to regenerate it.
 
+### Sprint 8 · Electron desktop
+
+Use Node.js 22.12+ with npm. In the checkout root run `npm ci`, then `npm run desktop`. On Windows, you can also double-click **Desktop.cmd** after installation. First launch downloads the pinned Electron runtime if needed. Allow access to the npm registry and official Electron releases. A graphical desktop and working Chromium sandbox are required. The existing **Studio.cmd** and `node studio.js` browser workflow still work without Electron.
+
+- Use **Studio → Choose testing folder** (Ctrl+O) or **Choose GitHub checkout** to fill in a project path. Selecting a directory does not scan files, run tests or upload changes. Review and approve each action in Studio.
+- A second launch focuses the existing window. Published GitHub branch and PR links open in your default browser. Other external navigation, popups and permission requests are blocked.
+- Save checkpoints and finish active operations before quitting. Closing the window stops accepting new requests. Active backend operations can finish after the window closes. The desktop shares the local Studio review directory and history. Unsaved page state is temporary.
+- Desktop runs Studio on a random loopback port in a separate Node process. The isolated renderer cannot call Node directly. Approved tests still run with your user privileges. Only use trusted checkouts.
+- Run `npm test` for the Node suite. With a graphical session, run `npm run desktop:smoke` to check a real Electron window, renderer isolation and offline task preview. No model is required.
+
 ### Sprint 7 · GitHub automation
 
 1. Install Git and GitHub CLI (`gh`) on PATH. Authenticate with `gh auth login` for GitHub.com and verify `gh auth status`. Use an account with contents and pull request write access. Never paste credentials into Studio.
