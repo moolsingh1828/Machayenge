@@ -1,0 +1,6 @@
+[
+  {
+    "id": "count-blocked-001",
+    "prompt": "Write a JavaScript function countBlocked(statuses) that counts only exact lowercase 'blocked' strings in an array. Throw TypeError if input is not an array. Include one example."
+  }
+]
