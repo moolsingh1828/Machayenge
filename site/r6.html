@@ -5,7 +5,7 @@
 *{box-sizing:border-box}body{margin:auto;max-width:990px;padding:4vw;background:#f4f6fa;color:#162337;font:16px/1.55 system-ui}header,nav,article{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 header{border-bottom:1px solid #cfd8e4;padding-bottom:18px}b{letter-spacing:.02em}a{color:#4342ab;font-weight:600}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;margin:32px 0 0}h2{font-size:21px;margin:0}p,small{color:#53617a}section{border:1px solid #dce2eb;border-radius:18px;background:white;padding:clamp(15px,3vw,30px);margin:20px 0}article{border-top:1px solid #e2e6ef;padding:18px 0;overflow-wrap:anywhere}article div{max-width:100%}span{display:block;color:#53617a;font-size:14px}button{color:white;background:#4135b8;border:0;border-radius:9px;padding:11px 17px;cursor:pointer;font:600 15px system-ui}button:disabled{opacity:.55}strong{color:#08664b;background:#e2f8ed;border-radius:7px;padding:5px 10px;font-size:14px}textarea{width:100%;padding:14px;border:1px solid #ccd4e4;border-radius:9px;display:block;margin:12px 0;font-size:14px}#status{font-size:14px}label{display:block;margin:12px 0}
 </style>
-<header><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R6</b><a href="/">Sprint planner</a></header>
+<header><b>Machayenge · R6</b><nav><a href="/">Workspace</a><a href="/#sprints">All sprints</a><a href="/planner">Planner</a><a href="/r6">Workers</a><a href="/r7">AI queue</a></nav></header>
 <h1>Worker activity</h1>
 <p>Watch scripted workers claim and finish tasks on <b>agents/shared</b>. A and B compete for each summary. C reviews the saved result.</p>
 <section><nav><h2 id="count">Shared queue</h2><button id="refresh">Refresh</button></nav>
@@ -42,6 +42,10 @@ async function update(){
  detail.textContent=o?(t.kind==='summary'?o.done+' of '+o.total+' done · '+o.active+' active · '+o.pending+' pending · '+o.blocked+' blocked':o.source+' · '+o.remaining+' remaining · '+o.decision):(t.needs?'Depends on '+t.needs:'Summary requested')
  state.textContent=result?'Worker '+result.owner+' · Done':claim?'Worker '+claim.owner+' · Claimed':'Queued'
  box.append(name,detail);card.append(box,state)
+ const next=document.createElement('button')
+ next.textContent='Prepare AI follow-up'
+ next.onclick=()=>{try{sessionStorage.setItem('machayenge.draft','Review this sprint result and recommend next steps. '+name.textContent+' · '+detail.textContent);location.assign('/#draft')}catch{alert('Browser storage unavailable.')}}
+ if(result)card.append(next)
  return {card,result}
  }))
  if(previous!==JSON.stringify(q)){el('draft').hidden=true;previous=JSON.stringify(q)}

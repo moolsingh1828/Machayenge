@@ -6,11 +6,14 @@
 <link rel="stylesheet" href="/r13-assets/desk.css">
 <script type="module" src="/r13-assets/desk.js"></script></head>
 <body>
-<header><div class="wrap row"><a class="brand" href="/r13"><i> M </i>Machayenge <small>R13</small></a><nav><a href="/">Planner</a><a href="/r6">Workers</a><a href="/r7">AI queue</a><button id="desktop">Desktop app ↗</button></nav></div></header>
+<header><div class="wrap row"><a class="brand" href="/"><i> M </i>Machayenge <small>R13</small></a><nav><a href="#sprints">All sprints</a><a href="/planner">Planner</a><a href="/v3">Checklist</a><a href="/r6">Workers</a><a href="/r7">AI queue</a><button id="desktop">Desktop app ↗</button></nav></div></header>
 <main class="wrap">
 <div class="row intro"><div><small id="origin">GITHUB &nbsp; / &nbsp; AGENTS/SHARED</small><h1>Agent workspace</h1></div>
-<div class="actions"><button id="load">Open local records</button><button class="primary" id="create">＋ New task</button></div></div>
+<div class="actions"><button id="project">Open project</button><button id="load">Review files</button><button class="primary" id="create">＋ New task</button></div></div>
 <input id="files" type="file" accept=".json" multiple hidden>
+<input id="folder" type="file" multiple webkitdirectory hidden>
+<div id="shortcuts"><a href="#sprints">R1–R13 · Sprint directory</a><a href="#pipeline">Shared memory</a><a href="#history">Decisions</a><a href="#builds">Builds &amp; repairs</a><button id="syncAll">Sync all</button></div>
+<div id="summary" role="status"></div>
 <div id="alert" role="alert" hidden></div>
 <div class="layout">
 <aside><section><div class="row"><h2>Tasks <span id="count"></span></h2><button id="refresh">Refresh</button></div>

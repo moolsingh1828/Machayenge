@@ -59,7 +59,7 @@ input{margin:0 0 0 auto;flex:none;width:22px;height:22px;cursor:pointer;accent-c
 <body>
 <header><nav aria-label="Main">
 <div class="brand"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36"><rect width="36" height="36" fill="#6945e5" rx="10"/><path d="M7 11l6 15 5-12 5 12 6-15" stroke="white" stroke-width="3.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>WinWin</div>
-<a href="index.html"><span aria-hidden="true">←</span> Back to dashboard</a>
+<a href="/"><span aria-hidden="true">←</span> Agent workspace</a> · <a href="/#sprints">All sprints</a> · <a href="/planner">Planner</a>
 </nav></header>
 <main>
 <div class="row"><h1>Workflow board</h1><span role="status" id="storage"></span></div>
@@ -71,7 +71,7 @@ input{margin:0 0 0 auto;flex:none;width:22px;height:22px;cursor:pointer;accent-c
 <h2 id="briefTitle"><label for="requirement">Requirement</label></h2>
 <p id="hint">Describe the change and how you’ll verify it. Editing this text clears completed steps.</p>
 <textarea id="requirement" maxlength="3000" aria-describedby="hint" placeholder="Example: Let users filter tasks by status. Clearing the filter should show every task again."></textarea>
-<div class="row"><span id="count"></span><button type="button" id="reset">Reset checklist</button></div>
+<button type="button" id="sendai">Prepare AI task ↗</button><div class="row"><span id="count"></span><button type="button" id="reset">Reset checklist</button></div>
 </div>
 <svg class="landscape" aria-hidden="true" viewBox="0 0 440 160" fill="none">
 <circle cx="338" cy="78" r="60" fill="#f3efff"/>
@@ -105,6 +105,11 @@ const stages = [
 const key = 'machayenge.workflow.v3';
 const byId = id => document.getElementById(id);
 const requirement = byId('requirement');
+byId('sendai').onclick=()=>{
+ if(!requirement.value.trim()){requirement.focus();return}
+ try{sessionStorage.setItem('machayenge.draft',requirement.value);location.assign('/#draft')}
+ catch{alert('Storage is unavailable. Copy the requirement manually.')}
+};
 const storage = byId('storage');
 const steps = byId('steps');
 const track = document.querySelector('.track');

@@ -8,7 +8,7 @@ header{border-bottom:1px solid #cfd8e4;padding-bottom:18px}b{letter-spacing:.02e
 <style>
 pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#f5f7fb;border-radius:10px;font:14px/1.6 monospace}h3{font-size:15px;margin:20px 0 0;color:#5042b0}article{display:block;overflow-wrap:anywhere}textarea{font:inherit}#json{font:14px monospace}button:disabled{cursor:default}
 </style>
-<header><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R7</b><nav><a href="/r6">R6 activity</a><a href="/">Planner</a></nav></header>
+<header><b>Machayenge · R7</b><nav><a href="/">Workspace</a><a href="/#sprints">All sprints</a><a href="/planner">Planner</a><a href="/r6">Workers</a><a href="/r7">AI queue</a></nav></header>
 <h1>AI handoff</h1>
 <p>Qwen Coder drafts a solution. A second Qwen model reads the saved proposal and reviews it. Both run in GitHub Actions. All submissions and replies are public. Generated code stays in the report for human review.</p>
 <section><nav><h2 id="count">Shared queue</h2><button id="refresh">Refresh</button></nav>
@@ -41,7 +41,7 @@ async function update(){
  const [author,review]=await Promise.all(['author','reviewer'].map(role=>read('records/'+t.id+'.'+role,true)))
  const card=document.createElement('article')
  function add(tag,value){const n=document.createElement(tag);n.textContent=value;card.append(n)}
- add('b',t.id)
+ const reviewLink=document.createElement('a');reviewLink.href='/#task/'+t.id;reviewLink.textContent=t.id+' · Open review →';card.append(reviewLink)
  add('p',t.prompt)
  if([author,review].some(r=>r && (r.task?.prompt!==t.prompt || r.task?.id!==t.id)) || (review && review.source!==author?.output)){
    add('span','Records do not match this task. Check the workflow and use a fresh ID.')
