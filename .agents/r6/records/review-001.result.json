@@ -1,0 +1,12 @@
+{
+  "id": "review-001",
+  "owner": "C",
+  "claimRun": "53131507932",
+  "state": "done",
+  "output": {
+    "source": "sprint-001",
+    "sourceOwner": "A",
+    "remaining": 3,
+    "decision": "unblock"
+  }
+}
