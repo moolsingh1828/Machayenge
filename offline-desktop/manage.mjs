@@ -1,3 +1,4 @@
+import {validate} from './quality.mjs'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -27,6 +28,6 @@ try{
   const p=preview(root,g)
   console.log('New version from approved files only. No manual edits will be copied from older folders.')
   for(const f of p.files)console.log(f.task+'  '+f.path+'  '+Buffer.byteLength(f.content)+' bytes')
-  if(await confirm('BUILD'))show(assemble(root,goal(),p.token))
+  if(await confirm('BUILD')){show(assemble(root,goal(),p.token));if(validate(dir,g).s.issues.some(x=>x.severity==='error'))process.exitCode=2}
  }else throw Error('Choose assemble, rollback or open')
 }catch(e){console.error(e.code==='EEXIST'?'Another operation may be running. Wait and retry.':e.message);process.exitCode=1}

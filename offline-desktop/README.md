@@ -1,36 +1,31 @@
-# Machayenge R11 · Assemble approved files
+# Machayenge R12 · Local project validation and repair
 
-Extract the full ZIP into a new, short Windows path such as C:\Machayenge11. Keep R10 intact. Node 22 or newer is required. Ollama is needed for new proposals and revisions only. No web server, GitHub sync, dependency installation or deployment is included.
+Extract the complete ZIP to a short, writable Windows path. Use Node 22 or 24. No npm installation, hosted service or deployment is required. Open R12-example.html for a self-contained example with two real static findings and scripted AI replies. Check.cmd runs the offline tests.
 
-## Quick check without AI
+## Quick start
 
-Double-click Check.cmd to run the offline tests. These use disposable sample folders and simulated models. Demo.cmd opens the R10 scripted handoff example. That example cannot authorize a build.
+1. For a new project, follow Assembly-guide.md. Enter a goal, run Start.cmd, review each proposal and drag each saved acceptance onto Accept.cmd. Run Assemble.cmd and confirm BUILD. The active version now gets a static report automatically. A build with errors stays available for inspection. It is not marked safe to run.
+2. For an existing R11 project, copy goal.txt and your projects folder into a fresh extraction with the coordinator stopped. Preserve the original R11 folder. Run Validate.cmd to inspect the active version. Each check creates a check-* folder beside source with Report.html and findings.json.
+3. Read the findings. Resolve any untracked, changed, linked or missing files manually first. Preserve your edits outside source before assembling again. Repair.cmd only handles intact versions with supported errors. It never sends untracked files to a model.
+4. For eligible errors, have your existing Ollama application running locally with qwen2.5-coder:1.5b and qwen2.5-coder:3b installed. Run Repair.cmd. The smaller model proposes edits and the larger one checks each change. The inputs include the project goal, relevant file, project filenames and diagnostics. Use only non-sensitive project material. No models are downloaded or servers started. Each command makes one attempt per affected file, up to five files, with a five-minute limit per call.
+5. Open Review.html in the printed repair-* folder. Compare the old and new files. If eligible, drag the proposal.json from that folder onto Apply-repair.cmd. Review Confirm.html in the new confirm-* folder and type APPLY to create a new version. Press Enter to cancel. A changed source, changed confirmation, reviewer rejection, new notice or remaining error blocks activation. Apply only proposals you generated and reviewed yourself.
+6. Open-project.cmd opens the active version. Rollback.cmd and UNDO restore the previous selection. A repair leaves the original source and task approvals unchanged. Running Assemble.cmd again rebuilds from original approved tasks, so keep your repaired version.
 
-## Make a project
+## Scope
 
-1. Save a small goal in goal.txt. Open Ollama with qwen2.5-coder:1.5b and qwen2.5-coder:3b already installed. Double-click Start.cmd.
-2. On Board.html, review each draft in dependency order. Inspect filenames, contents and comments. Save **Accept draft for further testing** with a reason and drag the downloaded JSON onto Accept.cmd. Repeat for each task. AI review alone never authorizes assembly.
-3. If a path conflicts, request a revision on the unaccepted task. Specify the new path and update any related imports. Drag the request onto Revise.cmd. Check the new report, accept it and use Accept.cmd. Changed upstream text triggers fresh drafts for unaccepted dependents. Previously accepted work is locked. To change it, use a fresh project copy.
-4. Run Assemble.cmd. Review the task, filename and byte count list. Enter BUILD to create a new version or press Enter to cancel. Open-project.cmd opens the active source folder.
-5. To return to the preceding version, launch Rollback.cmd and type UNDO. Undoing the first build leaves no active version. All folders stay on disk, including manual changes. To recover an inactive file, look in the corresponding versions folder.
+The checker compares files with the build manifest, parses JSON and JavaScript (.js and .mjs) and checks exact relative static ES module import and re-export paths. The Node VM module parser only parses text. It never links, evaluates, imports or executes generated code. A .js file may parse as a script or a module. Imports using package resolution, bundler aliases, extension inference, URL parameters, dynamic import, require, exported symbol correctness and runtime behavior are outside these checks. Other formats, including Python, TypeScript and HTML, get integrity checks only. A clean report is not proof of correctness or safety.
 
-## What gets written
+Repairs can only replace files associated with supported errors. They cannot add dependencies or create missing modules. An unresolved error may need a new task or manual review. Keep all local records trusted and do not edit them during validation or approval. Fingerprints detect ordinary changes, not forged records. No project is published.
 
-The active version is the last entry in projects/project-…/active.json. Each successful assembly creates versions/version-…/source and a manifest alongside it. New builds start from approved records. Manual edits in older versions stay there. Keep the whole projects folder when making backups. A failed assembly can leave an inactive partial folder. Only a verified write changes the active pointer. Rollback switches folders and does not repair files edited inside a previous version.
-
-Each task can return 1–4 short text files in a JSON files array containing path and content. Allowed extensions are js, mjs, jsx, ts, tsx, css, html, json, txt, md and py. The tool rejects ambiguous or duplicate names, traversal, reserved Windows names, hidden paths and selected sensitive names including package.json. Even identical duplicate files require a single owner. Integration checks cover file ownership and source records, not program behavior, imports or missing dependencies. The coordinator never runs generated code. Review source before running it or opening generated HTML.
-
-Only work in trusted local folders. File checks detect accidental changes but do not authenticate decision files. Do not edit project records during a run. Old R10 prose drafts cannot be converted into source files reliably. Start a new R11 project using the same goal to regenerate structured drafts. See Coordinator.md and Revision-guide.md for the inherited workflow.
-
-## CLI
+## Commands
 
 Run from the extracted folder.
 
 ```sh
-node start.mjs
-node start.mjs --accept decision.json
-node manage.mjs assemble
-node manage.mjs open
-node manage.mjs rollback
-node --test check.test.mjs revise.test.mjs project.test.mjs release.test.mjs
+node quality.mjs validate
+node quality.mjs repair
+node quality.mjs apply "path/to/proposal.json"
+node --test check.test.mjs revise.test.mjs project.test.mjs release.test.mjs quality.test.mjs
 ```
+
+Exit code 2 indicates validation errors or a blocked proposal. Exit code 1 indicates a command failure. Inspect the printed paths for the created reports.

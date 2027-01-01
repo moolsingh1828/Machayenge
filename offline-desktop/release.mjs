@@ -14,7 +14,7 @@ export function location(root,goal){
  if(typeof goal!=='string'||!goal.trim()||goal.length>700)throw Error('Invalid goal')
  return directory(join(directory(join(root,'projects')),'project-'+digest(goal).slice(0,16)))
 }
-function stack(dir){
+export function stack(dir){
  const s=read(join(dir,'active.json'))
  if(s===undefined)return []
  if(!Array.isArray(s)||s.some(x=>typeof x!=='string'||!/^version-[a-zA-Z0-9]{6}$/.test(x))||new Set(s).size!==s.length)throw Error('Invalid version history')
@@ -57,7 +57,7 @@ export function preview(root,goal){
  if(history.length)current(dir)
  return {files,dir,history,token:digest({goal,stored,approvals,history,files})}
 }
-function locked(dir,fn){
+export function locked(dir,fn){
  const lock=join(dir,'.running')
  writeFileSync(lock,String(process.pid),{flag:'wx'})
  try{return fn()}finally{unlinkSync(lock)}
@@ -72,6 +72,12 @@ export function assemble(root,goal,token){
  return locked(dir,()=>{
   const p=preview(root,goal)
   if(!token||token!==p.token)throw Error('Preview changed. Review the files again.')
+  return publish(dir,goal,p,()=>preview(root,goal).token===token)
+ })
+}
+export function publish(dir,goal,p,unchanged){
+  unique(p.files)
+  const token=p.token
   const base=join(dir,'versions')
   if(!lstatSync(base,{throwIfNoEntry:false}))mkdirSync(base)
   directory(base)
@@ -86,10 +92,9 @@ export function assemble(root,goal,token){
   }
   const entries=p.files.map(({path,task,content})=>({path,task,bytes:Buffer.byteLength(content),fingerprint:digest(content)}))
   writeFileSync(join(version,'manifest.json'),JSON.stringify({goal,version:name,entries,token},null,2),{flag:'wx'})
-  if(preview(root,goal).token!==token)throw Error('Approvals changed. Version remains inactive.')
+  if(!unchanged())throw Error('Source changed. Version remains inactive.')
   activate(dir,[...p.history,name])
   return dest
- })
 }
 export function rollback(dir,expected){
  return locked(directory(dir),()=>{

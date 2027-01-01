@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machayenge · Offline validation</title><style>
+body{background:#f2f5f9;color:#182b40;font:16px/1.6 system-ui;margin:auto;max-width:1000px;padding:4vw;overflow-wrap:anywhere}header,article,section{padding:20px 24px;margin:14px 0;border-radius:16px;background:white;border:1px solid #d6e0eb}header{background:#142f42;color:white}header b{color:#9bead4}h1,h2,p{margin:8px 0}small{display:block;color:#576a80}pre{background:#f3f6fb;padding:15px;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}h1{font-size:clamp(23px,4vw,36px)}</style>
+<header><b>Machayenge · R12 · Scripted example · Simulated AI replies</b><h1>2 errors · 0 notices</h1>3 intact files · Static analysis only</header>
+<p>Checks cover file integrity, JSON, JavaScript syntax and exact relative static import paths. No generated code was run.</p>
+
+<article><b>config.json · task-3</b><small>error / json</small><p>Expected double-quoted property name in JSON at position 12 (line 1 column 13)</p></article><article><b>src/main.mjs · task-1</b><small>error / missing-import</small><p>No exact file for ./counts.mjs</p></article>
+<h2>Repair proposal</h2><p>Eligible for human approval</p>
+<section><b>config.json</b><details open><summary>Original</summary><pre>{&quot;limit&quot;: 3,}</pre></details><b>Proposed</b><pre>{&quot;limit&quot;: 3}</pre><b>Reviewer · ready</b><p>Scripted review. Check the corrected file against its intended behavior manually.</p></section><section><b>src/main.mjs</b><details open><summary>Original</summary><pre>import { count } from &quot;./counts.mjs&quot;;
+export const total = count([1, 2]);</pre></details><b>Proposed</b><pre>import { count } from &quot;./count.mjs&quot;;
+export const total = count([1, 2]);</pre><b>Reviewer · ready</b><p>Scripted review. Check the corrected file against its intended behavior manually.</p></section>
+<h2>After proposed changes</h2><p>No findings from the supported checks.</p>
+</html>
