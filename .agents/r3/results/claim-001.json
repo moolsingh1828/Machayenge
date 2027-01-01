@@ -1,0 +1,15 @@
+{
+  "run": "r3",
+  "task": "claim-001",
+  "agent": "A",
+  "claimBlob": "511933bdd20662cdc1a339e5459829964e596fe7",
+  "claimCommit": "e00473830486edcac32e4468a50bb5e2c3cd760a",
+  "result": "Interrupt a two-step coding task after the first commit is checkpointed, restart Machayenge, resume the task, and verify that the first commit remains unchanged, the second step runs exactly once, and all tests pass.",
+  "evidence": {
+    "claimsCommitted": 1,
+    "createOnlyRetryB": 422,
+    "claimUnchanged": true,
+    "otherAgentYielded": true
+  },
+  "scope": "Two Codex agents, one GitHub connection. Coordinator dispatched concurrent creates. Original write responses unavailable. Evidence from Git history, retry and agent readback. Recovery test proposed only."
+}
