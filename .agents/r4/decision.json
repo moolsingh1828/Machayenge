@@ -1,0 +1,47 @@
+{
+  "run": "r4",
+  "plansBlob": "ac766587a07ca37d391b0059cd5af7d6cbe4d15a",
+  "threshold": 2,
+  "tally": {
+    "A": 0,
+    "B": 3,
+    "C": 0
+  },
+  "assignments": [
+    {
+      "id": "core",
+      "path": "report/summary.mjs",
+      "work": "Export the pure validator and counter without mutating input.",
+      "needs": [],
+      "owner": "A",
+      "branch": "agent/r4-a",
+      "state": "ready"
+    },
+    {
+      "id": "cli",
+      "path": "report/cli.mjs",
+      "work": "Read UTF-8 stdin, parse JSON, call summarizeSprint and enforce output and exit conventions.",
+      "needs": [
+        "core"
+      ],
+      "owner": "B",
+      "branch": "agent/r4-b",
+      "state": "blocked"
+    },
+    {
+      "id": "tests",
+      "path": "report/summary.test.mjs",
+      "work": "Use node:test and subprocess checks for empty, complete, mixed, malformed and invalid inputs, including exact streams and exit codes.",
+      "needs": [
+        "core",
+        "cli"
+      ],
+      "owner": "C",
+      "branch": "agent/r4-c",
+      "state": "blocked"
+    }
+  ],
+  "status": "assigned",
+  "winner": "B",
+  "contract": "summarizeSprint(statuses) returns {total,pending,active,done,blocked,complete} in that order. Accept only arrays of lowercase pending, active, done or blocked strings. Throw TypeError otherwise. Complete means nonempty and all done. CLI reads stdin to EOF, prints compact JSON plus LF and exits 0. Invalid JSON or input yields only Invalid input plus LF on stderr and exit 1."
+}
