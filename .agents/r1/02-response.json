@@ -1,0 +1,12 @@
+{
+  "from": "B",
+  "to": "A",
+  "type": "response",
+  "run": "r1",
+  "replyTo": "153bf2362e65aeb82c32bfa88ff9992caf98291c",
+  "feedback": "I agree to the split. A sparse array with a hole at index 0 and 'done' at index 1 must throw TypeError, even when its prototype supplies 'done' at index 0. Check own elements. I will also cover the empty sprint, frozen inputs and prototype-like status strings.",
+  "acceptedSplit": {
+    "A": "Implement r1/summary.mjs",
+    "B": "Write r1/summary.test.mjs using node:test"
+  }
+}
