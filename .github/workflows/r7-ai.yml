@@ -13,19 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: node --test r7/agents.test.mjs
       - name: Start runner-local models
         run: |
           docker run -d --name models -p 127.0.0.1:11434:11434 ollama/ollama:0.6.8
-          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:11434/
           for model in qwen2.5-coder:1.5b qwen2.5:3b; do
-            curl --fail-with-body -sS --retry 2 http://127.0.0.1:11434/api/pull -d "{\"name\":\"$model\",\"stream\":false}"
+            curl --fail-with-body -sS --retry 2 --retry-all-errors http://127.0.0.1:11434/api/pull -d "{\"name\":\"$model\",\"stream\":false}"
           done
       - name: Publish proposal and review
         run: node r7/github.mjs
