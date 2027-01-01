@@ -1,0 +1,8 @@
+{
+  "run": "r2",
+  "type": "request",
+  "from": "coordinator",
+  "to": "chatgpt",
+  "challenge": "77b5d2f926f206a6",
+  "question": "Which test should we run if two agents claim the same task concurrently?"
+}
