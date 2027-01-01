@@ -1,0 +1,23 @@
+name: R1 handoff verification
+on:
+  push:
+    branches: [r1/github-handoff]
+    paths: ['r1/**', '.agents/r1/**', '.github/workflows/r1-handoff.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node r1/handoff.mjs --require-complete
+      - run: node --test r1/handoff.test.mjs r1/summary.test.mjs
+      - name: Compare the reviewed files to the three GitHub branches
+        run: |
+          git fetch --no-tags origin refs/heads/agents/shared:refs/remotes/origin/agents/shared refs/heads/agent/r1-a:refs/remotes/origin/agent/r1-a refs/heads/agent/r1-b:refs/remotes/origin/agent/r1-b
+          git diff --exit-code HEAD origin/agents/shared -- ".agents/r1/*.json"
+          git diff --exit-code HEAD origin/agent/r1-a -- r1/summary.mjs
+          git diff --exit-code HEAD origin/agent/r1-b -- r1/summary.test.mjs
