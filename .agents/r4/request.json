@@ -1,0 +1,10 @@
+{
+  "run": "r4",
+  "requirement": "Plan a dependency-free Node 22 sprint report CLI that reads a JSON list of task statuses from stdin and prints deterministic counts and completion. Include invalid input handling and automated tests. Plan only.",
+  "voters": [
+    "A",
+    "B",
+    "C"
+  ],
+  "rules": "Propose exactly three tasks with distinct portable paths under report/. Use one JS module per task. Rank all three task IDs in order of preference when voting on the chosen proposal. A strict majority of registered voters is required."
+}
