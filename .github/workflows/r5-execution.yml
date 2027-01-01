@@ -1,0 +1,24 @@
+name: R5 agent handoffs
+on:
+  push:
+    branches: [r5/task-execution, agents/shared]
+    paths: ['.agents/r4/**', 'r4/**', 'r5/**', '.agents/r5/**', 'report/**', '.github/workflows/r5-execution.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node r5/verify-history.mjs
+      - run: node --test r4/decide.test.mjs r5/dispatch.test.mjs report/summary.test.mjs
+      - run: |
+          node r5/dispatch.mjs > "$RUNNER_TEMP/state.json"
+          diff -u .agents/r5/status.json "$RUNNER_TEMP/state.json"
