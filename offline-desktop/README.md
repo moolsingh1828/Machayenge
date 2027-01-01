@@ -1,31 +1,28 @@
-# Machayenge R12 · Local project validation and repair
+# Machayenge R13 · Windows desktop workspace
 
-Extract the complete ZIP to a short, writable Windows path. Use Node 22 or 24. No npm installation, hosted service or deployment is required. Open R12-example.html for a self-contained example with two real static findings and scripted AI replies. Check.cmd runs the offline tests.
+Extract the full ZIP to a short writable path such as C:\Machayenge13. Launch **Machayenge.cmd**. Keep the console open while using the window. The desktop uses Python 3.10 or newer with Tkinter and Node.js 22 or 24 on PATH. No pip packages, npm packages, local web server or hosted site are required.
 
-## Quick start
+## First launch
 
-1. For a new project, follow Assembly-guide.md. Enter a goal, run Start.cmd, review each proposal and drag each saved acceptance onto Accept.cmd. Run Assemble.cmd and confirm BUILD. The active version now gets a static report automatically. A build with errors stays available for inspection. It is not marked safe to run.
-2. For an existing R11 project, copy goal.txt and your projects folder into a fresh extraction with the coordinator stopped. Preserve the original R11 folder. Run Validate.cmd to inspect the active version. Each check creates a check-* folder beside source with Report.html and findings.json.
-3. Read the findings. Resolve any untracked, changed, linked or missing files manually first. Preserve your edits outside source before assembling again. Repair.cmd only handles intact versions with supported errors. It never sends untracked files to a model.
-4. For eligible errors, have your existing Ollama application running locally with qwen2.5-coder:1.5b and qwen2.5-coder:3b installed. Run Repair.cmd. The smaller model proposes edits and the larger one checks each change. The inputs include the project goal, relevant file, project filenames and diagnostics. Use only non-sensitive project material. No models are downloaded or servers started. Each command makes one attempt per affected file, up to five files, with a five-minute limit per call.
-5. Open Review.html in the printed repair-* folder. Compare the old and new files. If eligible, drag the proposal.json from that folder onto Apply-repair.cmd. Review Confirm.html in the new confirm-* folder and type APPLY to create a new version. Press Enter to cancel. A changed source, changed confirmation, reviewer rejection, new notice or remaining error blocks activation. Apply only proposals you generated and reviewed yourself.
-6. Open-project.cmd opens the active version. Rollback.cmd and UNDO restore the previous selection. A repair leaves the original source and task approvals unchanged. Running Assemble.cmd again rebuilds from original approved tasks, so keep your repaired version.
+The included example is read-only and uses scripted answers. Select a row under Tasks & review to inspect the example. You can do this without Ollama. Open **Check.cmd** to run the offline tests.
 
-## Scope
+For a real project, open your existing Ollama app with qwen2.5-coder:1.5b and qwen2.5-coder:3b installed. Click **Check models**. The only service the app contacts is the existing loopback Ollama endpoint on port 11434. It does not start Ollama or download models.
 
-The checker compares files with the build manifest, parses JSON and JavaScript (.js and .mjs) and checks exact relative static ES module import and re-export paths. The Node VM module parser only parses text. It never links, evaluates, imports or executes generated code. A .js file may parse as a script or a module. Imports using package resolution, bundler aliases, extension inference, URL parameters, dynamic import, require, exported symbol correctness and runtime behavior are outside these checks. Other formats, including Python, TypeScript and HTML, get integrity checks only. A clean report is not proof of correctness or safety.
+1. Click **New project**, replace the example with your own goal and click **Use goal**. Click **Run / resume** to start. The larger model plans two to five tasks and the models alternate writing and reviewing proposals. They run sequentially. The activity tab shows progress. Each call can take up to five minutes.
+2. Select a task in **Tasks & review**. Check its proposed files and reviewer feedback. **Request revision** collects your feedback and asks both models for a new draft and review. Up to three revision rounds are supported. **Accept draft** requires a note and saves your decision. Accept in dependency order. A new upstream approval can cause pending tasks to regenerate. Accepted tasks are locked.
+3. After accepting all tasks, choose **Build & repair** and **Assemble**. Confirm the file list to create a new source folder. Static checks run automatically. **Open folder** opens the active version. Running the generated project remains a separate human decision.
+4. Click **Validate** to recheck files. **Propose fixes** requests local model suggestions for supported issues. Review the complete before and after text in the window. **Apply proposal** requires your confirmation and creates a new version. Switching projects clears the pending button. Generate a fresh proposal if needed. **Rollback** changes the active version without deleting older folders.
+5. Use the dropdown to switch projects. A goal becomes a saved project once a plan is written. Reusing the exact same goal resumes its folder. Goals entered in the desktop do not replace goal.txt, which remains the default text and input for the older command-line tools.
 
-Repairs can only replace files associated with supported errors. They cannot add dependencies or create missing modules. An unresolved error may need a new task or manual review. Keep all local records trusted and do not edit them during validation or approval. Fingerprints detect ordinary changes, not forged records. No project is published.
+## Data and limits
 
-## Commands
+For an existing R12 workspace, close all launchers and copy the original projects subfolders into this extraction's projects directory. Preserve your backup and do not run multiple coordinators against the same folder. Use only trusted local files. No dashboard data is pushed to GitHub or a hosted site. The two local models have fixed roles per task. The dashboard checks their availability but cannot install or replace models.
 
-Run from the extracted folder.
+This is a source-based desktop application, not a packaged Windows executable. Model output is untrusted text. Checks cover manifest integrity, JavaScript syntax, JSON and relative static ES module imports. Other formats receive integrity checks only. No generated code is executed. A build can contain errors. Always review it manually. See Validation-guide.md, Assembly-guide.md, Coordinator.md and Revision-guide.md for additional details on file limits and the older standalone tools.
 
-```sh
-node quality.mjs validate
-node quality.mjs repair
-node quality.mjs apply "path/to/proposal.json"
-node --test check.test.mjs revise.test.mjs project.test.mjs release.test.mjs quality.test.mjs
-```
+## Troubleshooting
 
-Exit code 2 indicates validation errors or a blocked proposal. Exit code 1 indicates a command failure. Inspect the printed paths for the created reports.
+- No window opens: read the launcher message. Run python -m tkinter and node -v to confirm both prerequisites. Python's Windows distribution needs Tcl/Tk enabled.
+- Ollama unavailable: open Ollama, check ollama list for both required models and retry Check models.
+- A locked project: wait until any running operation finishes. See Coordinator.md before touching any lock file.
+- If an operation fails, review Agents & activity, then reload the selected project or resume. Keep the app open until the current step completes.

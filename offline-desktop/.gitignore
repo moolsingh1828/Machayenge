@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+results/
+projects/project-*/
+projects/*/.running
