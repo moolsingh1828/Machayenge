@@ -1,5 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs'
-const read=file=>readFileSync(new URL(file,import.meta.url),'utf8')
-const data=['author','reviewer'].map(role=>JSON.parse(read('example/count-blocked-001.'+role+'.json')))
-const html=read('view.template').replace('/*CHECK*/',()=>read('check.mjs').replace(/^export /gm,'')).replace('/*EXAMPLE*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
-writeFileSync(new URL('Machayenge-R8.html',import.meta.url),html)
+import {page} from './page.mjs'
+import {decision} from './check.mjs'
+const pair=['author','reviewer'].map(role=>JSON.parse(readFileSync(new URL('example/count-blocked-001.'+role+'.json',import.meta.url))))
+writeFileSync(new URL('Machayenge-R9.html',import.meta.url),page(pair))
+writeFileSync(new URL('example/revision.json',import.meta.url),JSON.stringify(decision(pair,'request-revision','Preserve exact lowercase matching. Correct the review so uppercase BLOCKED counts as zero. Include empty and mixed input examples.'),null,2))

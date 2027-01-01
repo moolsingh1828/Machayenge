@@ -23,7 +23,7 @@ test('other literal, correct and incorrect expectations',()=>{
 test('offline page loads sample, rejects stale import and exports decision',async()=>{
  const elements={},get=id=>elements[id]??={replaceChildren(...items){this.items=items}}
  let file,clicked=false
- const html=read('Machayenge-R8.html')
+ const html=read('Machayenge-R9.html')
  assert.match(html,/default-src 'none'/)
  runInNewContext(html.split('<script>')[1].split('</script>')[0],{
   document:{getElementById:get,createElement:()=>({click(){clicked=true}})},Blob,
