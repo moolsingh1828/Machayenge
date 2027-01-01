@@ -1,0 +1,11 @@
+{
+  "task": {
+    "id": "count-blocked-001",
+    "prompt": "Write a JavaScript function countBlocked(statuses) that counts only exact lowercase 'blocked' strings in an array. Throw TypeError if input is not an array. Include one example."
+  },
+  "role": "reviewer",
+  "model": "qwen2.5:3b",
+  "source": "```javascript\nfunction countBlocked(statuses) {\n  if (!Array.isArray(statuses)) {\n    throw new TypeError('Input must be an array');\n  }\n  \n  return statuses.filter(status => status === 'blocked').length;\n}\n\n// Example usage:\nconsole.log(countBlocked(['active', 'blocked', 'inactive'])); // Output: 1\n```",
+  "runId": "53132596370",
+  "output": "The draft function `countBlocked` is almost correct but has a small logical error. The filter condition should be `status.toLowerCase() === 'blocked'`, not `status === 'blocked'`. This ensures that the comparison is case-insensitive.\n\nHere are two test cases with expected results:\n\n1. Test Case 1:\n   - Input: `countBlocked(['active', 'blocked', 'inactive'])`\n   - Expected Output: `1`\n\n2. Test Case 2:\n   - Input: `countBlocked(['Active', 'BLOCKED', 'INACTIVE'])`\n   - Expected Output: `1`"
+}
