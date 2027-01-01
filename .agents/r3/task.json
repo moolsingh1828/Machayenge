@@ -1,0 +1,7 @@
+{
+  "run": "r3",
+  "id": "claim-001",
+  "eligible": ["A", "B"],
+  "title": "Propose a smoke test for resuming an interrupted coding task",
+  "rule": "Only the successful claimant may submit the result. Both candidates must use this exact task revision."
+}
