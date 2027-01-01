@@ -1,0 +1,13 @@
+{
+  "task": {
+    "id": "task-1",
+    "prompt": "Design a small JavaScript utility to count exact lowercase task statuses in an array and report how many tasks remain. Include examples and edge cases.\nTask: Count exact lowercase task statuses."
+  },
+  "demo": true,
+  "runId": "demo-522f95f8afc554ce-d82bb49eb25d1592f23e83b6",
+  "origin": "demo-522f95f8afc554ce-d82bb49eb25d1592f23e83b6",
+  "model": "qwen2.5-coder:1.5b",
+  "role": "author",
+  "output": "function counts(xs) { return Object.fromEntries(['pending','active','blocked','done'].map(k=>[k,xs.filter(x=>x===k).length])) }",
+  "checksum": "0b35026decca716c4344628d3da80efe5cfb58b21d699e7d5dbdcef271ec4483"
+}

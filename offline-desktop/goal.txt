@@ -1,0 +1,1 @@
+Design a small JavaScript utility to count exact lowercase task statuses in an array and report how many tasks remain. Include examples and edge cases.

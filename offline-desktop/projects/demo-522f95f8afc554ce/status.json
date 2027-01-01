@@ -1,0 +1,41 @@
+{
+  "goal": "Design a small JavaScript utility to count exact lowercase task statuses in an array and report how many tasks remain. Include examples and edge cases.",
+  "demo": true,
+  "rows": [
+    {
+      "id": "task-1",
+      "instruction": "Count exact lowercase task statuses.",
+      "needs": [],
+      "author": "qwen2.5-coder:1.5b",
+      "reviewer": "qwen2.5-coder:3b",
+      "state": "reviewed",
+      "detail": "Scripted example. Check empty arrays and uppercase input manually before using this draft.",
+      "link": "task-1.html"
+    },
+    {
+      "id": "task-2",
+      "instruction": "Use the counts to report outstanding work.",
+      "needs": [
+        1
+      ],
+      "author": "qwen2.5-coder:3b",
+      "reviewer": "qwen2.5-coder:1.5b",
+      "state": "reviewed",
+      "detail": "Scripted example. Check empty arrays and uppercase input manually before using this draft.",
+      "link": "task-2.html"
+    },
+    {
+      "id": "task-3",
+      "instruction": "Write example checks for both functions.",
+      "needs": [
+        1,
+        2
+      ],
+      "author": "qwen2.5-coder:1.5b",
+      "reviewer": "qwen2.5-coder:3b",
+      "state": "reviewed",
+      "detail": "Scripted example. Check empty arrays and uppercase input manually before using this draft.",
+      "link": "task-3.html"
+    }
+  ]
+}

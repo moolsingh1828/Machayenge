@@ -1,0 +1,114 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Machayenge · Review desk</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f9;color:#162539;font:16px/1.55 system-ui;margin:0}header{background:#14243b;color:white}header div,main{max-width:1160px;margin:auto;padding:18px 4vw}header div,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header span{color:#9ce4ce;font-size:14px}h1{letter-spacing:-.045em;font-size:clamp(28px,4vw,42px);margin:12px 0}h2{font-size:19px;margin:0 0 8px}p{margin:8px 0 16px}section,aside{padding:20px;border:1px solid #dbe1eb;border-radius:14px;background:white;margin:14px 0;min-width:0;overflow-wrap:anywhere}aside{background:#fff3df;color:#743607;border-color:#efc892}aside.ok{background:#e6f6f4;color:#185c52;border-color:#c1e3df}button,select,textarea{font:inherit;border:1px solid #b9c3d6;padding:10px 14px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button.primary{background:#334abb;color:white;border-color:#334abb}button:disabled{opacity:.5;cursor:default}nav div{display:flex;gap:8px;flex-wrap:wrap}pre{font:14px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}small{color:#566680}textarea{display:block;width:100%;margin:14px 0}#message{color:#943806}article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article section{margin:0}ul{padding-left:22px}label{display:block;margin-top:12px}select{max-width:100%}@media(max-width:760px){article{grid-template-columns:1fr}}
+</style>
+<header><div><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R9</b><span>● &nbsp; Offline mode</span></div></header>
+<main><nav><h1>Review desk</h1><div><button id="sample">Reset view</button><button id="open" class="primary">Open record pair</button></div></nav>
+<input type="file" id="files" hidden multiple accept=".json">
+<p>Save a revision request, then drag the downloaded JSON onto Revise.cmd in the extracted R9 folder.</p>
+<div role="alert" id="message"></div>
+<div id="report" hidden>
+<section><small id="task"></small><h2 id="prompt"></h2></section>
+<details id="history" hidden><summary>Compare with the previous draft</summary><h3>Requested change</h3><pre id="reason"></pre><h3>Previous draft</h3><pre id="before"></pre><h3>Previous review</h3><pre id="prior"></pre></details><aside id="banner"><h2 id="status"></h2><ul id="warnings"></ul>Checks cover matching records and a limited set of lowercase counting examples. Review all other requirements manually.</aside>
+<article><section><h2>Author</h2><small id="a"></small><pre id="draft"></pre></section>
+<section><h2>Reviewer</h2><small id="r"></small><pre id="review"></pre></section></article>
+<section><h2>Your decision</h2>
+<p>Compare each suggestion with the original task. Only the decision file is saved. Code is never executed or applied.</p>
+<select id="choice" aria-label="Decision"><option value="request-revision">Request revision</option><option value="reject-draft">Reject draft</option><option value="accept-draft" id="accept">Accept draft for further testing</option></select>
+<label for="note">Reason for your decision</label>
+<textarea rows="3" id="note" maxlength="1500" placeholder="Describe the requirement and what needs to change."></textarea>
+<button class="primary" id="save">Save decision as JSON</button><p id="feedback" role="status"></p>
+<small>The file includes the task, both original records, checks and your notes. Keep it private if the material is sensitive.</small></section></div></main>
+<script>
+const valid = (s,n) => typeof s==='string' && s.trim().length>0 && s.length<=n
+function inspect(records){
+  if(!Array.isArray(records)||records.length!==2)throw Error('Select one author and one reviewer JSON file.')
+  const a=records.find(x=>x?.role==='author'),r=records.find(x=>x?.role==='reviewer')
+  for(const row of [a,r]){
+    if(!row || !valid(row.task?.id,40)||!/^[a-z][a-z0-9-]*$/.test(row.task.id)
+      || !valid(row.task.prompt,1200)||!valid(row.output,8000)||!valid(row.model,100)
+      || !valid(row.runId,100))throw Error('Missing or invalid R7 record.')
+  }
+  if(a.task.id!==r.task.id||a.task.prompt!==r.task.prompt)throw Error('Task IDs or instructions differ.')
+  if(r.source!==a.output)throw Error('The reviewer read a different draft. Request a new review.')
+  const findings=[]
+  const {prompt,id}=a.task
+  const rule=prompt.match(/\bcounts?\s+(?:only\s+)?exact lowercase\s+['"`]([a-z]+)['"`]\s+strings\b/i)
+  if(rule && rule[1]===rule[1].toLowerCase()){
+    const target=rule[1]
+    for(const row of [a,r]){
+      if(/\.to(?:Locale)?LowerCase\s*\(|\.to(?:Locale)?UpperCase\s*\(|case[- ]insensitive/i.test(row.output))
+        findings.push(row.role+' mentions case conversion. Check against the exact lowercase requirement.')
+      const tests=/\b(\w+)\(\s*(\[[^\]\n]{0,500}\])\s*\)[` ]*\s*-?\s*Expected Output:\s*`?(\d+)\b/gi
+      for(const [,fn,raw,value] of row.output.matchAll(tests)){
+        if(!prompt.includes(fn+'(')||!/^\[\s*(?:(?:'[\w -]*'|"[\w -]*")(?:\s*,\s*(?:'[\w -]*'|"[\w -]*"))*)?\s*\]$/.test(raw))continue
+        const expected=JSON.parse(raw.replaceAll("'",'"')).filter(s=>s===target).length
+        if(expected!==Number(value))findings.push(row.role+' expects '+value+' for '+raw+'. Exact matches of "'+target+'" give '+expected+'.')
+      }
+    }
+  }
+  return {id,author:a,reviewer:r,findings,status:findings.length?'needs-revision':'human-review'}
+}
+function decision(records,choice,note){
+  const report=inspect(records)
+  if(!['request-revision','accept-draft','reject-draft'].includes(choice)||!valid(note,1500))
+    throw Error('Choose a decision and enter a brief reason.')
+  if(choice==='accept-draft' && report.findings.length)throw Error('Resolve warnings with a fresh handoff before accepting.')
+  return {version:1,choice,note:note.trim(),...report}
+}
+
+const example=[{"task":{"id":"task-3","prompt":"Design a small JavaScript utility to count exact lowercase task statuses in an array and report how many tasks remain. Include examples and edge cases.\nTask: Write example checks for both functions."},"demo":true,"runId":"demo-522f95f8afc554ce-ad9c14ffe78fa7faab724271","origin":"demo-522f95f8afc554ce-ad9c14ffe78fa7faab724271","model":"qwen2.5-coder:1.5b","role":"author","output":"remaining([]) should return 0. remaining(['done','pending','blocked']) should return 2. counts(['BLOCKED']).blocked should be 0.","checksum":"3aeae3ba79216bc538fbe2705a3696f3aea0b08f038099921c5e6fc4975f9d76"},{"task":{"id":"task-3","prompt":"Design a small JavaScript utility to count exact lowercase task statuses in an array and report how many tasks remain. Include examples and edge cases.\nTask: Write example checks for both functions."},"demo":true,"runId":"demo-522f95f8afc554ce-ad9c14ffe78fa7faab724271","origin":"demo-522f95f8afc554ce-ad9c14ffe78fa7faab724271","role":"reviewer","model":"qwen2.5-coder:3b","source":"remaining([]) should return 0. remaining(['done','pending','blocked']) should return 2. counts(['BLOCKED']).blocked should be 0.","output":"Scripted example. Check empty arrays and uppercase input manually before using this draft.","verdict":"ready","checksum":"f5762ea83d6a3f5477c2d9f338ce469716ff454d6d96da12fb09859af541aa4b"}]
+const prior=null
+const el=id=>document.getElementById(id)
+let records,version=0
+function clear(){
+ records=null;el('report').hidden=true
+ for(const id of ['feedback','message'])el(id).textContent=''
+ el('choice').value='request-revision';el('note').value=''
+ return ++version
+}
+function render(data,sample=false){
+ const {author,reviewer,findings,id}=inspect(data)
+ el('history').hidden=!(sample && prior)
+ if(sample && prior){
+  el('before').textContent=prior.author.output;el('reason').textContent=prior.note;el('prior').textContent=prior.reviewer.output
+ }
+ const round=author.round||0
+ el('task').textContent=(author.demo?'DEMO · Scripted output':round?'Revision '+round+' of 3':sample?'R7 example':'Imported')+'  /  '+id
+ el('prompt').textContent=author.task.prompt
+ el('a').textContent=author.model+' · Run '+author.runId
+ el('r').textContent=reviewer.model+' · Run '+reviewer.runId
+ el('draft').textContent=author.output;el('review').textContent=reviewer.output
+ el('status').textContent=findings.length?'Revision required':'Ready for human review'
+ el('banner').className=findings.length?'':'ok'
+ el('warnings').replaceChildren(...findings.map(f=>{const li=document.createElement('li');li.textContent=f;return li}))
+ el('accept').disabled=!!findings.length
+ el('choice').options && (el('choice').options[0].disabled=round>=3)
+ if(round>=3)el('choice').value='reject-draft'
+ el('feedback').textContent=round>=3?'Revision limit reached. Review manually.':''
+ records=data;el('report').hidden=false
+}
+el('sample').onclick=()=>{clear();render(example,true)}
+el('open').onclick=()=>{el('files').value='';el('files').click()}
+el('files').onchange=async e=>{
+ const token=clear(),files=[...e.target.files]
+ try{
+  if(files.length!==2||files.some(f=>f.size>128000))throw Error('Select two JSON records under 128 KB each.')
+  const data=await Promise.all(files.map(async f=>JSON.parse(await f.text())))
+  if(token===version)render(data)
+ }catch(error){if(token===version)el('message').textContent=error instanceof SyntaxError?'Invalid JSON. Check the selected files.':error.message}
+}
+el('save').onclick=()=>{
+ try{
+  const result=decision(records,el('choice').value,el('note').value)
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
+  a.download='r9-'+result.id+'-'+Date.now()+'.json';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+  el('feedback').textContent='Download requested. Check your Downloads folder.'
+ }catch(error){el('feedback').textContent=error.message}
+}
+el('sample').onclick()
+</script></html>
