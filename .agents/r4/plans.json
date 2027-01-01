@@ -1,0 +1,92 @@
+{
+  "requestBlob": "94c13199abf31ba02bba23e914692d469cb2e97a",
+  "plans": [
+    {
+      "author": "A",
+      "contract": "summarize(statuses) accepts a JSON array of pending, active, done or blocked strings and returns {total,pending,active,done,blocked,complete} in that order. Complete requires at least one task and all done. CLI writes compact JSON plus newline on success, or Invalid input plus newline to stderr with empty stdout and exit 1 on malformed JSON or invalid statuses.",
+      "tasks": [
+        {
+          "id": "core",
+          "path": "report/summary.mjs",
+          "work": "Export pure summarize with strict validation and TypeError on invalid input.",
+          "needs": []
+        },
+        {
+          "id": "cli",
+          "path": "report/cli.mjs",
+          "work": "Read UTF-8 stdin, parse JSON, call summarize and enforce the output contract.",
+          "needs": [
+            "core"
+          ]
+        },
+        {
+          "id": "tests",
+          "path": "report/summary.test.mjs",
+          "work": "Use node:test and child processes to verify exact streams, exit codes, empty, mixed, complete and invalid cases.",
+          "needs": [
+            "core",
+            "cli"
+          ]
+        }
+      ]
+    },
+    {
+      "author": "B",
+      "contract": "summarizeSprint(statuses) returns {total,pending,active,done,blocked,complete} in that order. Accept only arrays of lowercase pending, active, done or blocked strings. Throw TypeError otherwise. Complete means nonempty and all done. CLI reads stdin to EOF, prints compact JSON plus LF and exits 0. Invalid JSON or input yields only Invalid input plus LF on stderr and exit 1.",
+      "tasks": [
+        {
+          "id": "core",
+          "path": "report/summary.mjs",
+          "work": "Export the pure validator and counter without mutating input.",
+          "needs": []
+        },
+        {
+          "id": "cli",
+          "path": "report/cli.mjs",
+          "work": "Read UTF-8 stdin, parse JSON, call summarizeSprint and enforce output and exit conventions.",
+          "needs": [
+            "core"
+          ]
+        },
+        {
+          "id": "tests",
+          "path": "report/summary.test.mjs",
+          "work": "Use node:test and subprocess checks for empty, complete, mixed, malformed and invalid inputs, including exact streams and exit codes.",
+          "needs": [
+            "core",
+            "cli"
+          ]
+        }
+      ]
+    },
+    {
+      "author": "C",
+      "contract": "summarizeSprint(statuses) accepts only arrays of pending, active, done or blocked strings. Return keys total,pending,active,done,blocked,complete in that order, including zeros. Complete means nonempty and all done. CLI writes compact JSON plus newline on success, or Invalid input plus newline to stderr only and exits 1 on malformed or invalid input.",
+      "tasks": [
+        {
+          "id": "core",
+          "path": "report/summary.mjs",
+          "work": "Export pure summarizeSprint with strict validation and TypeError on invalid values.",
+          "needs": []
+        },
+        {
+          "id": "cli",
+          "path": "report/cli.mjs",
+          "work": "Read UTF-8 stdin, parse JSON, call core and enforce output and exit codes.",
+          "needs": [
+            "core"
+          ]
+        },
+        {
+          "id": "tests",
+          "path": "report/report.test.mjs",
+          "work": "Use node:test and spawnSync to verify exact output, empty, mixed, complete, malformed and invalid cases.",
+          "needs": [
+            "core",
+            "cli"
+          ]
+        }
+      ]
+    }
+  ]
+}
