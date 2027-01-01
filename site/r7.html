@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machayenge · R7 AI handoff</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:990px;padding:4vw;background:#f4f6fa;color:#162337;font:16px/1.55 system-ui}header,nav,article{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #cfd8e4;padding-bottom:18px}b{letter-spacing:.02em}a{color:#4342ab;font-weight:600}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;margin:32px 0 0}h2{font-size:21px;margin:0}p,small{color:#53617a}section{border:1px solid #dce2eb;border-radius:18px;background:white;padding:clamp(15px,3vw,30px);margin:20px 0}article{border-top:1px solid #e2e6ef;padding:18px 0;overflow-wrap:anywhere}article div{max-width:100%}span{display:block;color:#53617a;font-size:14px}button{color:white;background:#4135b8;border:0;border-radius:9px;padding:11px 17px;cursor:pointer;font:600 15px system-ui}button:disabled{opacity:.55}strong{color:#08664b;background:#e2f8ed;border-radius:7px;padding:5px 10px;font-size:14px}textarea{width:100%;padding:14px;border:1px solid #ccd4e4;border-radius:9px;display:block;margin:12px 0;font-size:14px}#status{font-size:14px}label{display:block;margin:12px 0}
+</style>
+<style>
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;background:#f5f7fb;border-radius:10px;font:14px/1.6 monospace}h3{font-size:15px;margin:20px 0 0;color:#5042b0}article{display:block;overflow-wrap:anywhere}textarea{font:inherit}#json{font:14px monospace}button:disabled{cursor:default}
+</style>
+<header><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R7</b><nav><a href="/r6">R6 activity</a><a href="/">Planner</a></nav></header>
+<h1>AI handoff</h1>
+<p>Qwen Coder drafts a solution. A second Qwen model reads the saved proposal and reviews it. Both run in GitHub Actions. All submissions and replies are public. Generated code stays in the report for human review.</p>
+<section><nav><h2 id="count">Shared queue</h2><button id="refresh">Refresh</button></nav>
+<p id="status" role="status">Connecting to GitHub…</p><div id="rows"></div>
+<nav><a href="https://github.com/moolsingh1828/Machayenge/tree/agents/shared/.agents/r7" target="_blank" rel="noopener">Shared memory ↗</a><a href="https://github.com/moolsingh1828/Machayenge/actions/workflows/r7-ai.yml" target="_blank" rel="noopener">Check workflow ↗</a></nav></section>
+<section><h2>Try your own task</h2>
+<label for="prompt">Describe a small coding task. Leave out secrets and private data.</label>
+<textarea id="prompt" rows="3" maxlength="1200">Write a JavaScript function that removes duplicate task IDs while preserving order. Include an example.</textarea>
+<button id="prepare" disabled>Prepare task</button><p id="limit" role="status"></p>
+<div id="draft" hidden><label for="json">Copy the full queue. Confirm the existing tasks on GitHub are unchanged, replace the file contents and commit directly to agents/shared. Return here to see the results.</label>
+<textarea id="json" rows="7" readonly></textarea>
+<nav><button id="copy">Copy queue</button><a target="_blank" rel="noopener" href="https://github.com/moolsingh1828/Machayenge/edit/agents/shared/.agents/r7/queue.json">Edit queue on GitHub ↗</a></nav></div>
+<small>This page is read-only. A GitHub commit starts the run. Model startup can take several minutes.</small></section>
+<script>
+const el=id=>document.getElementById(id), repo='moolsingh1828/Machayenge'
+let queue,previous
+async function read(path,optional=false){
+ const res=await fetch('https://raw.githubusercontent.com/'+repo+'/refs/heads/agents/shared/.agents/r7/'+path+'.json?t='+Math.floor(Date.now()/10000),{cache:'no-store',signal:AbortSignal.timeout(14000)})
+ if(optional && res.status===404)return null
+ if(!res.ok)throw Error('GitHub '+res.status)
+ return res.json()
+}
+async function update(){
+ if(el('refresh').disabled)return
+ el('refresh').disabled=true
+ try{
+ const q=await read('queue')
+ if(!Array.isArray(q)||q.length>5||q.some(t=>!(/^[a-z][a-z0-9-]{0,39}$/.test(t.id))))throw Error('Invalid queue')
+ const cards=await Promise.all(q.map(async t=>{
+ const [author,review]=await Promise.all(['author','reviewer'].map(role=>read('records/'+t.id+'.'+role,true)))
+ const card=document.createElement('article')
+ function add(tag,value){const n=document.createElement(tag);n.textContent=value;card.append(n)}
+ add('b',t.id)
+ add('p',t.prompt)
+ if([author,review].some(r=>r && (r.task?.prompt!==t.prompt || r.task?.id!==t.id)) || (review && review.source!==author?.output)){
+   add('span','Records do not match this task. Check the workflow and use a fresh ID.')
+   return {card}
+ }
+ add('strong',review?'Reviewed':author?'Awaiting review':'Awaiting draft')
+ if(review && t.id==='count-blocked-001' && String(review.runId)==='53132596370')add('p','Review correction · The request requires exact lowercase matches. BLOCKED must count as zero. Keep the author’s strict comparison and disregard the reviewer’s case-insensitive suggestion.')
+ for(const r of [author,review])if(r){
+   add('h3',(r===author?'Author':'Reviewer')+' · '+r.model)
+   add('pre',r.output)
+ }
+ return {card,result:review}
+ }))
+ if(previous!==JSON.stringify(q)){el('draft').hidden=true;previous=JSON.stringify(q)}
+ queue=q
+ el('rows').replaceChildren(...cards.map(c=>c.card))
+ el('count').textContent=cards.filter(c=>c.result).length+' of '+q.length+' tasks reviewed'
+ el('status').textContent='GitHub · Checked '+new Date().toLocaleTimeString()+' · Refreshes every 30 seconds'
+ el('prepare').disabled=q.length>=5
+ el('limit').textContent=q.length>=5?'The queue needs one free slot. Remove finished entries before adding another test.':''
+ }catch(e){el('status').textContent='Could not refresh from GitHub. Any results below may be stale. Check Shared memory or retry.';el('prepare').disabled=true;el('draft').hidden=true}
+ finally{el('refresh').disabled=false}
+}
+el('prepare').onclick=()=>{
+ const prompt=el('prompt').value.trim()
+ if(!prompt){el('limit').textContent='Enter a task first.';return}
+ el('limit').textContent=''
+ el('json').value=JSON.stringify([...queue,{id:'task-'+Date.now(),prompt}],null,2)
+ el('copy').textContent='Copy queue';el('draft').hidden=false
+}
+el('prompt').oninput=()=>{el('draft').hidden=true}
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('json').value);el('copy').textContent='Copied'}catch{el('json').select();el('copy').textContent='Press Ctrl+C'}}
+el('refresh').onclick=update
+update();setInterval(()=>{if(!document.hidden)update()},30000)
+</script></html>
