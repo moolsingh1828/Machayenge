@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machayenge · R6 queue</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:990px;padding:4vw;background:#f4f6fa;color:#162337;font:16px/1.55 system-ui}header,nav,article{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #cfd8e4;padding-bottom:18px}b{letter-spacing:.02em}a{color:#4342ab;font-weight:600}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;margin:32px 0 0}h2{font-size:21px;margin:0}p,small{color:#53617a}section{border:1px solid #dce2eb;border-radius:18px;background:white;padding:clamp(15px,3vw,30px);margin:20px 0}article{border-top:1px solid #e2e6ef;padding:18px 0;overflow-wrap:anywhere}article div{max-width:100%}span{display:block;color:#53617a;font-size:14px}button{color:white;background:#4135b8;border:0;border-radius:9px;padding:11px 17px;cursor:pointer;font:600 15px system-ui}button:disabled{opacity:.55}strong{color:#08664b;background:#e2f8ed;border-radius:7px;padding:5px 10px;font-size:14px}textarea{width:100%;padding:14px;border:1px solid #ccd4e4;border-radius:9px;display:block;margin:12px 0;font-size:14px}#status{font-size:14px}label{display:block;margin:12px 0}
+</style>
+<header><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R6</b><a href="/">Sprint planner</a></header>
+<h1>Worker activity</h1>
+<p>Watch scripted workers claim and finish tasks on <b>agents/shared</b>. A and B compete for each summary. C reviews the saved result.</p>
+<section><nav><h2 id="count">Shared queue</h2><button id="refresh">Refresh</button></nav>
+<p id="status" role="status">Connecting to GitHub…</p><div id="rows"></div>
+<nav><a href="https://github.com/moolsingh1828/Machayenge/tree/agents/shared/.agents/r6/records" target="_blank" rel="noopener">View records ↗</a><a href="https://github.com/moolsingh1828/Machayenge/actions/workflows/r6-queue.yml" target="_blank" rel="noopener">GitHub Actions ↗</a></nav></section>
+<section><h2>Try a live handoff</h2>
+<p>Prepare two new tasks using the latest queue. This example has two finished items and one blocked item. Expect C to recommend <b>unblock</b>.</p>
+<button id="prepare" disabled>Prepare test</button>
+<div id="draft" hidden><label for="json">Copy the full queue. In GitHub, check that the original tasks are unchanged, replace the file contents and commit directly to agents/shared. Return here and refresh.</label>
+<textarea id="json" rows="8" readonly></textarea>
+<nav><button id="copy">Copy queue</button><a target="_blank" rel="noopener" href="https://github.com/moolsingh1828/Machayenge/edit/agents/shared/.agents/r6/queue.json">Edit queue on GitHub ↗</a></nav></div>
+<p id="limit"></p><small>Only a GitHub commit starts the test. This page has read-only access to public data.</small></section>
+<script>
+const el=id=>document.getElementById(id), repo='moolsingh1828/Machayenge'
+let queue,previous
+async function read(path,optional=false){
+ const res=await fetch('https://raw.githubusercontent.com/'+repo+'/refs/heads/agents/shared/.agents/r6/'+path+'.json?t='+Math.floor(Date.now()/10000),{cache:'no-store',signal:AbortSignal.timeout(14000)})
+ if(optional && res.status===404)return null
+ if(!res.ok)throw Error('GitHub '+res.status)
+ return res.json()
+}
+async function update(){
+ if(el('refresh').disabled)return
+ el('refresh').disabled=true
+ try{
+ const q=await read('queue')
+ if(!Array.isArray(q)||q.length>12||q.some(t=>!(/^[a-z][a-z0-9-]{0,39}$/.test(t.id))))throw Error('Invalid queue')
+ const cards=await Promise.all(q.map(async t=>{
+ const path='records/'+t.id
+ const [claim,result]=await Promise.all([read(path+'.claim',true),read(path+'.result',true)])
+ const card=document.createElement('article'),box=document.createElement('div'),name=document.createElement('b'),detail=document.createElement('span'),state=document.createElement('strong')
+ name.textContent=t.id+' · '+t.kind
+ const o=result?.output
+ detail.textContent=o?(t.kind==='summary'?o.done+' of '+o.total+' done · '+o.active+' active · '+o.pending+' pending · '+o.blocked+' blocked':o.source+' · '+o.remaining+' remaining · '+o.decision):(t.needs?'Depends on '+t.needs:'Summary requested')
+ state.textContent=result?'Worker '+result.owner+' · Done':claim?'Worker '+claim.owner+' · Claimed':'Queued'
+ box.append(name,detail);card.append(box,state)
+ return {card,result}
+ }))
+ if(previous!==JSON.stringify(q)){el('draft').hidden=true;previous=JSON.stringify(q)}
+ queue=q
+ el('rows').replaceChildren(...cards.map(c=>c.card))
+ el('count').textContent=cards.filter(c=>c.result).length+' of '+q.length+' tasks finished'
+ el('status').textContent='GitHub · Checked '+new Date().toLocaleTimeString()+' · Refreshes every 30 seconds'
+ el('prepare').disabled=q.length>10
+ el('limit').textContent=q.length>10?'The queue needs two free slots. Remove finished entries before adding another test.':''
+ }catch(e){el('status').textContent='Could not refresh from GitHub. Any results below may be stale. Check View records or retry.';el('prepare').disabled=true;el('draft').hidden=true}
+ finally{el('refresh').disabled=false}
+}
+el('prepare').onclick=()=>{
+ const n=Date.now(),id='sprint-'+n
+ el('json').value=JSON.stringify([...queue,{id,kind:'summary',statuses:['done','blocked','done']},{id:'review-'+n,kind:'review',needs:id}],null,2)
+ el('copy').textContent='Copy queue';el('draft').hidden=false
+}
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('json').value);el('copy').textContent='Copied'}catch{el('json').select();el('copy').textContent='Press Ctrl+C'}}
+el('refresh').onclick=update
+update();setInterval(()=>{if(!document.hidden)update()},30000)
+</script></html>
