@@ -1,40 +1,36 @@
-# Machayenge R10 · Local project coordinator
+# Machayenge R11 · Assemble approved files
 
-Extract the complete ZIP to a writable Windows folder. Node 22 or newer is required to run the coordinator. No npm installation is needed.
+Extract the full ZIP into a new, short Windows path such as C:\Machayenge11. Keep R10 intact. Node 22 or newer is required. Ollama is needed for new proposals and revisions only. No web server, GitHub sync, dependency installation or deployment is included.
 
-## Try the scripted demo
+## Quick check without AI
 
-Open projects/demo-522f95f8afc554ce/Board.html to inspect the included three-task example. Or double-click Demo.cmd to reload it from disk. This example uses scripted answers and never calls Ollama. It cannot be used to trigger a real revision.
+Double-click Check.cmd to run the offline tests. These use disposable sample folders and simulated models. Demo.cmd opens the R10 scripted handoff example. That example cannot authorize a build.
 
-## Run your own project
+## Make a project
 
-1. Put one small coding goal in goal.txt and save it as UTF-8 (700 characters maximum). The included example is ready to run.
-2. Open Ollama with qwen2.5-coder:1.5b and qwen2.5-coder:3b installed. Start.cmd contacts only the existing local Ollama service on port 11434. It cannot install models or start a server.
-3. Double-click Start.cmd. The 3B model splits the goal into two to five tasks. The coordinator checks the plan and alternates authors. The other model reviews each proposal. Models run one at a time to limit memory use.
-4. Open the printed Board.html path or wait for the program to open it on Windows. Refresh the local file to check progress. Open each draft to inspect the proposal and review. No generated code runs, merges or changes your target project.
-5. Double-click Start.cmd again with the same goal to reuse saved work and retry incomplete stages. Changing the goal selects a new project folder.
+1. Save a small goal in goal.txt. Open Ollama with qwen2.5-coder:1.5b and qwen2.5-coder:3b already installed. Double-click Start.cmd.
+2. On Board.html, review each draft in dependency order. Inspect filenames, contents and comments. Save **Accept draft for further testing** with a reason and drag the downloaded JSON onto Accept.cmd. Repeat for each task. AI review alone never authorizes assembly.
+3. If a path conflicts, request a revision on the unaccepted task. Specify the new path and update any related imports. Drag the request onto Revise.cmd. Check the new report, accept it and use Accept.cmd. Changed upstream text triggers fresh drafts for unaccepted dependents. Previously accepted work is locked. To change it, use a fresh project copy.
+4. Run Assemble.cmd. Review the task, filename and byte count list. Enter BUILD to create a new version or press Enter to cancel. Open-project.cmd opens the active source folder.
+5. To return to the preceding version, launch Rollback.cmd and type UNDO. Undoing the first build leaves no active version. All folders stay on disk, including manual changes. To recover an inactive file, look in the corresponding versions folder.
 
-## Decisions and revisions
+## What gets written
 
-Reviewed means a proposal can inform dependent tasks. Human acceptance is separate. A request for changes or a failed review blocks downstream work while independent tasks can continue.
+The active version is the last entry in projects/project-…/active.json. Each successful assembly creates versions/version-…/source and a manifest alongside it. New builds start from approved records. Manual edits in older versions stay there. Keep the whole projects folder when making backups. A failed assembly can leave an inactive partial folder. Only a verified write changes the active pointer. Rollback switches folders and does not repair files edited inside a previous version.
 
-For a revision, save a Request revision decision with a reason and drag it onto Revise.cmd. Review the new report. A chain allows three rounds. To use a corrected proposal, choose Accept draft for further testing, add a reason and drag that saved JSON onto Accept.cmd. Keep goal.txt unchanged. Accepted output becomes the input to pending dependent work. A conflicting acceptance or a stale dependent draft will stop reuse for that task. To restart from scratch, move the project folder aside while the coordinator is stopped. A saved rejection alone does not change the board.
+Each task can return 1–4 short text files in a JSON files array containing path and content. Allowed extensions are js, mjs, jsx, ts, tsx, css, html, json, txt, md and py. The tool rejects ambiguous or duplicate names, traversal, reserved Windows names, hidden paths and selected sensitive names including package.json. Even identical duplicate files require a single owner. Integration checks cover file ownership and source records, not program behavior, imports or missing dependencies. The coordinator never runs generated code. Review source before running it or opening generated HTML.
 
-## Shared memory and limits
+Only work in trusted local folders. File checks detect accidental changes but do not authenticate decision files. Do not edit project records during a run. Old R10 prose drafts cannot be converted into source files reliably. Start a new R11 project using the same goal to regenerate structured drafts. See Coordinator.md and Revision-guide.md for the inherited workflow.
 
-Each projects subfolder holds the plan, draft and review JSON files, decisions, task pages, status.json and Board.html. Keep these files private. The coordinator checks local consistency but cannot authenticate manually edited files. Use only trusted local folders. The project lock prevents simultaneous runs. After a forced shutdown, confirm the recorded process has ended before removing a leftover .running file.
+## CLI
 
-Use short tasks. The local model receives the goal, its assignment and up to two prerequisite drafts. Large prompts, long responses and malformed reviews stop that task. Model calls time out after five minutes each. Error states require checking the console and board. A model review is not a correctness guarantee. The additional R8 checks cover a narrow set of lowercase counting examples. Review the actual code before using it.
-
-## Command line
-
-Run from this folder.
+Run from the extracted folder.
 
 ```sh
-node start.mjs --demo
 node start.mjs
 node start.mjs --accept decision.json
-node --test check.test.mjs revise.test.mjs project.test.mjs
+node manage.mjs assemble
+node manage.mjs open
+node manage.mjs rollback
+node --test check.test.mjs revise.test.mjs project.test.mjs release.test.mjs
 ```
-
-The original R9 review desk and revision examples are included. See Revision-guide.md for their usage.

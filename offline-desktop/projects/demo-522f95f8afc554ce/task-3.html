@@ -4,10 +4,10 @@
 <style>
 *{box-sizing:border-box}body{background:#f3f5f9;color:#162539;font:16px/1.55 system-ui;margin:0}header{background:#14243b;color:white}header div,main{max-width:1160px;margin:auto;padding:18px 4vw}header div,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header span{color:#9ce4ce;font-size:14px}h1{letter-spacing:-.045em;font-size:clamp(28px,4vw,42px);margin:12px 0}h2{font-size:19px;margin:0 0 8px}p{margin:8px 0 16px}section,aside{padding:20px;border:1px solid #dbe1eb;border-radius:14px;background:white;margin:14px 0;min-width:0;overflow-wrap:anywhere}aside{background:#fff3df;color:#743607;border-color:#efc892}aside.ok{background:#e6f6f4;color:#185c52;border-color:#c1e3df}button,select,textarea{font:inherit;border:1px solid #b9c3d6;padding:10px 14px;border-radius:9px;background:white;color:inherit}button{cursor:pointer;font-weight:600}button.primary{background:#334abb;color:white;border-color:#334abb}button:disabled{opacity:.5;cursor:default}nav div{display:flex;gap:8px;flex-wrap:wrap}pre{font:14px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}small{color:#566680}textarea{display:block;width:100%;margin:14px 0}#message{color:#943806}article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}article section{margin:0}ul{padding-left:22px}label{display:block;margin-top:12px}select{max-width:100%}@media(max-width:760px){article{grid-template-columns:1fr}}
 </style>
-<header><div><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R9</b><span>● &nbsp; Offline mode</span></div></header>
+<header><div><b>◈ &nbsp; Machayenge &nbsp; / &nbsp; R11</b><span>● &nbsp; Offline mode</span></div></header>
 <main><nav><h1>Review desk</h1><div><button id="sample">Reset view</button><button id="open" class="primary">Open record pair</button></div></nav>
 <input type="file" id="files" hidden multiple accept=".json">
-<p>Save a revision request, then drag the downloaded JSON onto Revise.cmd in the extracted R9 folder.</p>
+<p>Save a revision request, then drag the downloaded JSON onto Revise.cmd in the extracted R11 folder.</p>
 <div role="alert" id="message"></div>
 <div id="report" hidden>
 <section><small id="task"></small><h2 id="prompt"></h2></section>
@@ -80,7 +80,12 @@ function render(data,sample=false){
  el('prompt').textContent=author.task.prompt
  el('a').textContent=author.model+' · Run '+author.runId
  el('r').textContent=reviewer.model+' · Run '+reviewer.runId
- el('draft').textContent=author.output;el('review').textContent=reviewer.output
+ el('draft').textContent=author.output
+ try{
+  const pkg=JSON.parse(author.output)
+  if(Array.isArray(pkg.files))el('draft').textContent=pkg.files.map(f=>'── '+f.path+' ──\n'+f.content).join('\n\n')+'\n\nRaw proposal\n'+author.output
+ }catch{}
+ el('review').textContent=reviewer.output
  el('status').textContent=findings.length?'Revision required':'Ready for human review'
  el('banner').className=findings.length?'':'ok'
  el('warnings').replaceChildren(...findings.map(f=>{const li=document.createElement('li');li.textContent=f;return li}))
