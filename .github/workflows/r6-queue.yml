@@ -1,0 +1,38 @@
+name: R6 task queue
+on:
+  push:
+    branches: [r6/worker-queue, agents/shared]
+    paths: ['.agents/r6/queue.json', 'r6/**', '.github/workflows/r6-queue.yml']
+permissions:
+  contents: read
+concurrency:
+  group: r6-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test report/summary.test.mjs r6/queue.test.mjs
+  process:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node r6/github.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
