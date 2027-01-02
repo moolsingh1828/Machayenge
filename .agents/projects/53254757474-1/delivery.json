@@ -1,0 +1,9 @@
+{
+  "passed": 9,
+  "files": [
+    "feature-length.js",
+    "feature-upper.js",
+    "feature-reverse.js"
+  ],
+  "title": "Text Utility"
+}
