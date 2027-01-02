@@ -1,5 +1,15 @@
 # Machayenge project engine
 
+## Build with two independently hosted agents
+
+Open [Two-host project build](https://github.com/moolsingh1828/Machayenge/actions/workflows/team.yml), choose **Run workflow** on main and enter a public goal. An example is “Build an expense tracker with amount in INR, date, category Food or Travel, and a sum.” No external model account is needed. Both jobs consume GitHub Actions runner time and download model weights.
+
+1. The first GitHub runner uses Qwen2.5-Coder 3B on Ollama to produce a plan and a field schema.
+2. The second GitHub runner reads the completed design. SmolLM2 1.7B on llama.cpp writes the form labels and configures the summary calculation.
+3. The integration engine validates both outputs, assembles the SQLite app and checks it against an isolated test database. Download **team-app** only from a passing run. Extract the ZIP and start it with **Start.cmd** on Windows with Node.js 24. The **team-reports** archive contains the assignments and test results.
+
+Manual runs store shared records under `.agents/projects/RUN-ATTEMPT` on the public `agents/shared` branch. Never include private data. The benchmark triggered by a change to `engine/team.acceptance.json` uses the GitHub Actions **handoff** artifact instead. For a new attempt, rerun all jobs together so both use the same run directory. A failed service blocks delivery. No other provider is substituted.
+
 ## Build a database app
 
 Open [Build a SQLite app](https://github.com/moolsingh1828/Machayenge/actions/workflows/database.yml), choose **Run workflow** on main and enter a public goal such as “Track expenses with amount in INR, date and category Food or Travel. Show the sum of amounts.” This runs two Qwen models on a GitHub runner. The plan, assignments, field definitions, text, aggregate and test report are public on agents/shared. Do not include confidential information.
@@ -30,6 +40,7 @@ The utility engine supports two to five independent or linked expressions over o
 | 8. Frontend | Generate a validated form, result table and metric from the model-produced specification. |
 | 9. Backend | Serve the form and provide create, list, update and delete operations at /api/records with stale-edit rejection. |
 | 10. Database | Create SQLite columns from the field list. Verify that records survive restart. Test in a temporary folder so the delivery starts empty. |
+| 11. Multiple services | Transfer the verified design between two runners using distinct inference engines and models. |
 
 A change to engine/chain.acceptance.json on main starts a regression run. The agents receive only the goal. The coordinator chooses tasks and the engine selects independent checks or requests them from the second model. Expected final values are checked separately. Regression runs use a temporary shared folder and upload it as integration-report to avoid writing benchmark data to the public project branch. Manual GitHub builds use agents/shared. Model-generated checks can be wrong, so review them. Function checks do not verify browser rendering.
 

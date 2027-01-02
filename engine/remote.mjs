@@ -5,6 +5,7 @@ import {build,generate} from './run.mjs'
 import {fullstack} from './fullstack.mjs'
 import {folderMemory,sharedMemory} from './memory.mjs'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 
 export const team=['llama.cpp/SmolLM2-1.7B-Instruct','ollama/qwen2.5-coder:3b']
 export async function secondAgent({id,model,schema,system,input},send=fetch){
@@ -30,7 +31,18 @@ export async function runTeam({phase,goal,store,root,first=generate,second=secon
  if(phase!=='finish')throw Error('Select design or finish')
  const report=await store.get('design-report')
  assert.deepEqual(report.tasks.map(t=>[t.id,t.status,t.result?.model]),[['plan','succeeded',team[1]],['data','succeeded',team[1]]])
- return fullstack({...options,ask:second,accept})
+ const expected=new Map(report.tasks.map(t=>[t.id,t.result.fingerprint]))
+ const checkedStore={
+  put:(key,value)=>store.put(key,value),
+  async get(key){
+   const value=await store.get(key)
+   if(expected.has(key)&&createHash('sha256').update(JSON.stringify(value)).digest('hex')!==expected.get(key))
+    throw Error('Changed design record '+key)
+   return value
+  }
+ }
+ await Promise.all(['plan','data'].map(key=>checkedStore.get(key)))
+ return fullstack({...options,store:checkedStore,ask:second,accept})
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const env=process.env

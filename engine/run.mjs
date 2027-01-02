@@ -114,7 +114,7 @@ export async function build({goal,root='runs',ask=generate,parallel=1,assemble,s
      if(/\b(total|sum|expenses?|spending)\b/i.test(goal)&&!/\bcount\b/i.test(goal)&&value.operation!=='sum')throw Error('The requested total needs sum on a numeric field.')
     }
     await publish(id,value);save(id,value)
-    return {file:id+'.json',attempt,model,reused:reuse}
+    return {file:id+'.json',attempt,model,reused:reuse,...(phase==='design'?{fingerprint:createHash('sha256').update(JSON.stringify(value)).digest('hex')}:{})}
    }catch(error){
     correction=error.message.slice(0,250)
     save(id+'-failure-'+attempt,{correction})

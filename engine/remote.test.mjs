@@ -46,3 +46,16 @@ test('reject a truncated response and never silently switch to the first provide
   return {ok:true,json:async()=>({choices:[{finish_reason:'length'}]})}
  }),/Incomplete/)
 })
+test('schema replacement between hosts blocks delivery even if the schema still looks valid',async t=>{
+ const a=setup(t)
+ await runTeam({...a,phase:'design'})
+ const read=a.store.get
+ a.store.get=async key=>{
+  const data=await read(key)
+  if(key==='data')data.fields[0].label='Different amount'
+  return data
+ }
+ let called=false
+ await assert.rejects(runTeam({...a,phase:'finish',second:async()=>{called=true}}),/Changed design record/)
+ assert.equal(called,false)
+})
