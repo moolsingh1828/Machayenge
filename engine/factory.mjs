@@ -2,10 +2,11 @@ import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual} from 'node:util'
+import {reference} from './reference.mjs'
 import {runTaskGraph} from './orchestration.mjs'
 import {coordinate,ask,assign,casesFor,retry} from './coordinator.mjs'
 import {folderMemory,sharedMemory} from './memory.mjs'
-import {source,verify,checkPipeline,deliver,rules} from './integrate.mjs'
+import {source,verify,checkPipeline,verifyRoutes,deliver,rules} from './integrate.mjs'
 
 export async function factory({root='builds',goal,fixture=[],checks=[],generate=ask,memory,execute,log=console.log}){
  mkdirSync(root,{recursive:true})
@@ -30,17 +31,20 @@ export async function factory({root='builds',goal,fixture=[],checks=[],generate=
  const completed=new Map()
  const report=await runTaskGraph({tasks:graph,concurrency:2,execute:async({id})=>{
   const task=(await shared('plan')).plan.tasks.find(t=>t.id===id)
+  log('Task '+id+' from '+(task.parent||'input'))
   const contract=fixture.find(f=>f.id===id)
   let upstream=null
   if(task.parent){
    upstream=await shared('result-'+task.parent)
    if(!isDeepStrictEqual(upstream,completed.get(task.parent)))throw Error('Upstream record changed')
   }
-  const context={goal,task,requirement:contract?.description||task.description,upstream,
-   inputMeaning:upstream?'input is already the string output of '+task.parent+'. Only implement the current transformation.':'input is the original string'}
-  const cases=contract?casesFor(contract):await retry(async(_,correction)=>casesFor(await generate(task.tester,'cases',
-   'As a tester, supply 3 different simple examples for this ONE feature. Test one string input at a time. Express expected results as exact strings. Use short, easy to verify values. When there is an upstream task, supply already transformed inputs. Never test another feature here.',{...context,correction})))
-  const spec=await write('tests-'+id,{id,cases,by:contract?'acceptance':task.tester})
+  const context={requirement:contract?.description||task.description,task:{id:task.id,label:task.label},
+   inputMeaning:upstream?'input is already the result of a previous step. Do not repeat it.':'input is the original string'}
+  const known=contract?null:reference(task)
+  if(known)context.requirement=known.description
+  const cases=contract?casesFor(contract):known?.cases||await retry(async(_,correction)=>casesFor(await generate(task.tester,'cases',
+   'Supply 3 input and expected string pairs for the named operation only. Never add operations. Use short values.',{...context,correction})))
+  const spec=await write('tests-'+id,{id,cases,by:contract?'acceptance':known?'reference':task.tester})
   let previous=''
   const failures=[]
   return retry(async(attempt,correction)=>{
@@ -48,7 +52,7 @@ export async function factory({root='builds',goal,fixture=[],checks=[],generate=
    const tests=await shared('tests-'+id)
    if(!isDeepStrictEqual(tests,spec))throw Error('Tests changed')
    try{
-    const response=await generate(task.author,'code',rules,{...context,cases:tests.cases,previous,correction})
+    const response=await generate(task.author,'code',rules+' Implement the single named operation with the shortest expression. Preserve case and whitespace unless explicitly asked to change them.',{...context,cases:tests.cases,previous,correction})
     previous=String(response?.expression||'').slice(0,300)
     const code=source(task,previous)
     await verify([{task,code,cases}],execute)
@@ -75,9 +79,10 @@ export async function factory({root='builds',goal,fixture=[],checks=[],generate=
  }
  const unit=await verify(parts,execute)
  const integrated=await checkPipeline(parts,checks,execute)
- const passed=unit+integrated
+ const routes=await verifyRoutes(parts,execute)
+ const passed=unit+integrated+routes
  deliver(dir,plan,parts)
- await write('delivery',{unit,integrated,passed,files:parts.map(p=>p.task.file),title:plan.title})
+ await write('delivery',{unit,integrated,routes,passed,files:parts.map(p=>p.task.file),title:plan.title})
  log('Integrated '+parts.length+' files. Passed '+passed+' checks. Output '+dir+'/delivery')
  return dir
 }

@@ -8,7 +8,7 @@ import {source} from './integrate.mjs'
 import {assign} from './coordinator.mjs'
 import {sharedMemory} from './memory.mjs'
 const {goal,tasks}=JSON.parse(readFileSync(new URL('text.acceptance.json',import.meta.url)))
-const plan={title:'Text utility',tasks:tasks.map(({id,description})=>({id,description,label:id}))}
+const plan={title:'Text utility',tasks:tasks.map(({id,description})=>({id,description,label:'Custom '+id}))}
 const expressions={upper:'input.toUpperCase()',length:'input.length',reverse:"input.split('').reverse().join('')"}
 function temp(t){
  const dir=mkdtempSync(join(tmpdir(),'agents-'))
@@ -71,13 +71,13 @@ test('a dependent reads the verified result, routes it and never starts if its p
  const observed=[]
  const ask=async(model,kind,prompt,ctx)=>{
   if(kind==='plan')return dependent
-  if(ctx.task.id==='upper')observed.push(ctx.upstream.expression)
+  if(ctx.task.id==='upper')observed.push(ctx.inputMeaning);assert.equal(ctx.goal,undefined);assert.equal(ctx.upstream,undefined)
   return generate(model,kind,prompt,ctx)
  }
  const root=temp(t)
  const chainExecute=(code,samples,parents)=>parents?samples.map(({id,input})=>evaluate({length:x=>x.length,upper:x=>x.toUpperCase()},parents,id,input)):execute(code,samples)
  await factory({root,goal,generate:ask,execute:chainExecute,checks:[{input:'abc',outputs:['3','3']}]})
- assert.deepEqual([...new Set(observed)],['input.length'])
+ assert.deepEqual([...new Set(observed)],['input is already the result of a previous step. Do not repeat it.'])
  observed.length=0
  await assert.rejects(factory({root,goal,generate:ask,execute:async()=>[]}),/Release blocked/)
  assert.equal(observed.length,0)
@@ -87,4 +87,16 @@ test('invalid dependencies and mismatched integrated results cannot pass',async(
  assert.throws(()=>evaluate({},{a:'b',b:'a'},'a','text'))
  const parts=[{task:{id:'a',parent:null},code:''}]
  await assert.rejects(checkPipeline(parts,[{input:'a',outputs:['A']}],async()=>['a']),/Pipeline mismatch/)
+})
+import {verifyRoutes} from './integrate.mjs'
+test('route checks detect a missing parent transformation even without supplied answers',async()=>{
+ const parts=[{task:{id:'trim'},cases:[{input:' abc ',expected:'abc'}]},{task:{id:'length',parent:'trim'}}]
+ const fake=async(code,samples,parents)=>samples.map(s=>String(s.input.length))
+ await assert.rejects(verifyRoutes(parts,fake),/Linked feature/)
+})
+import {reference} from './reference.mjs'
+test('trimming must not silently include a second case conversion',()=>{
+ const known=reference({label:'Trim spaces'})
+ assert.equal(known.cases[0].expected,'Mix Ed')
+ assert.equal(reference({label:'Trim and lowercase'}),null)
 })

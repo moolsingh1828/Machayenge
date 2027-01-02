@@ -113,3 +113,26 @@ field.oninput()\n`)
  save('index.html',html)
  renameSync(temp,join(dir,'delivery'))
 }
+
+// For every root example, compare step-by-step handoff against the same route
+// used by the delivered UI. Root expectations come from the tester's records.
+export async function verifyRoutes(parts,execute=isolated){
+ if(!parts.some(p=>p.task.parent))return 0
+ const parents=parentsFor(parts)
+ const code=parts.map(p=>p.code).join('\n')
+ const samples=[]
+ const known=new Map()
+ for(const {task,cases} of parts){
+  if(!task.parent){known.set(task.id,cases);continue}
+  const upstream=known.get(task.parent)
+  if(!upstream)throw Error('No verified parent for '+task.id)
+  const direct=await execute(code,upstream.map(c=>({id:task.id,input:c.expected})))
+  if(!Array.isArray(direct)||direct.length!==upstream.length||direct.some(v=>typeof v!=='string'))throw Error('Invalid downstream result')
+  const linked=upstream.map((c,i)=>({id:task.id,input:c.input,expected:direct[i]}))
+  known.set(task.id,linked)
+  samples.push(...linked)
+ }
+ const actual=await execute(code,samples,parents)
+ if(actual.length!==samples.length||samples.some((s,i)=>s.expected!==actual[i]))throw Error('Linked feature produced a different result from its individual steps')
+ return samples.length
+}

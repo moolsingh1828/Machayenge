@@ -2,7 +2,7 @@
  "goal":"Build three outputs in order. First trim spaces at both ends of the input. Second, using the trimmed text, convert it to uppercase. Third, using the trimmed text, convert it to lowercase.",
  "checks":[
   {"input":"  Hello WORLD  ","outputs":["Hello WORLD","HELLO WORLD","hello world"]},
-  {"input":"  A b3","outputs":["A b3","A B3","a b3"]},
+  {"input":"  A b3  ","outputs":["A b3","A B3","a b3"]},
   {"input":"   ","outputs":["","",""]}
  ]
 }
