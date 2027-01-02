@@ -61,3 +61,31 @@ test('failed acceptance check cannot deliver a database project',async t=>{
  await assert.rejects(fullstack({goal,root,ask,accept(){throw Error('wrong contract')}}),/wrong contract/)
  assert(!existsSync(join(root,readdirSync(root)[0],'delivery')))
 })
+
+test('two simultaneous changes to one record have exactly one winner',async t=>{
+ const root=temp(t)
+ const dir=await fullstack({goal,root,ask})
+ const {start}=await import('./server.mjs')
+ const server=await start(join(dir,'delivery'))
+ try{
+  const url=server.origin+'/api/records'
+  const send=(path,method,note)=>fetch(url+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:1,values:{cost:'123.50',note}})})
+  const [first]=await (await send('','POST',"O'Neil")).json()
+  const results=await Promise.all(['a','b'].map(note=>send('/'+first.id,'PUT',note)))
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+  const [saved]=await (await fetch(url)).json()
+  assert.equal(saved.revision,2)
+  assert.equal(saved.values.note,results[0].status===200?'a':'b')
+ }finally{await server.stop()}
+})
+test('a different shared schema blocks the build before the metric agent runs',async t=>{
+ const root=temp(t),memory=folderMemory(join(root,'shared'))
+ const get=memory.get
+ let reads=0,metricRuns=0
+ memory.get=async key=>key==='data'&&++reads>1?{fields:[]}:get(key)
+ await assert.rejects(fullstack({goal,root,store:memory,ask:async info=>{
+  if(info.id==='metric')metricRuns++
+  return ask(info)
+ }}),/No release/)
+ assert.equal(metricRuns,0)
+})

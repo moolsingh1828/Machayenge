@@ -137,7 +137,7 @@ export async function build({goal,root='runs',ask=generate,parallel=1,assemble,s
  save('validation',{passed:true,tests})
  await publish('validation',{passed:true,tests})
  renameSync(stage,join(dir,'delivery'))
- log('Delivered '+join(dir,'delivery','index.html'))
+ log('Delivered '+join(dir,'delivery',assemble?'Start.cmd':'index.html'))
  return dir
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
