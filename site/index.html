@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Machayenge · Project board</title>
-<link rel="stylesheet" href="/r13-assets/desk.css?board=1">
-<script type="module" src="/r13-assets/desk.js?board=1"></script></head>
+<link rel="stylesheet" href="/r13-assets/desk.css?board=2">
+<script type="module" src="/r13-assets/desk.js?board=2"></script></head>
 <body>
 <header><div class="wrap row"><a class="brand" href="/"><i>M</i>Machayenge</a>
 <nav><button id="project">Open project</button><details id="tools"><summary>Tools</summary>
@@ -20,10 +20,13 @@
 <input id="folder" type="file" multiple webkitdirectory hidden>
 <div id="summary" role="status"></div>
 <div id="alert" role="alert" hidden></div>
+<div id="filters" role="group" aria-label="Show tasks">
+<button id="all" aria-pressed="true">All tasks</button><button id="mine" aria-pressed="false">Personal</button><button id="shared" aria-pressed="false">GitHub</button>
+</div>
 <div id="board" aria-label="Task board">
-<section><h2>To do <span id="todoCount"></span></h2><div id="todo"></div></section>
-<section><h2>In progress <span id="count"></span></h2><div id="tasks"></div></section>
-<section><h2>Done <span id="doneCount"></span></h2><div id="done"></div></section>
+<section id="waiting"><h2>To do <span id="todoCount"></span></h2><div id="todo"></div></section>
+<section id="working"><h2>In progress <span id="count"></span></h2><div id="tasks"></div></section>
+<section id="finished"><h2>Done <span id="doneCount"></span></h2><div id="done"></div></section>
 </div>
 <div id="view" hidden><button id="back">← Back to board</button>
 <section id="detail" tabindex="-1"></section>

@@ -50,3 +50,18 @@ dialog{width:min(680px,95vw)}
  #create{position:absolute;top:0;right:0;padding:8px 11px;font-size:13px}
  dialog{padding:16px}
 }
+.intro{margin-bottom:18px}
+#filters{display:flex;gap:4px;margin:0 0 17px;width:fit-content;background:#edf0f5;padding:4px;border-radius:11px}
+#filters button{border:0;background:transparent;color:#525f76;font-size:13px;padding:6px 15px}
+#filters [aria-pressed=true]{background:white;color:#4032ad;box-shadow:0 1px 4px #35436120}
+#board .target{outline:2px dashed var(--accent);background:var(--tint)}
+.card[draggable=true]:active{cursor:grabbing}
+.preview{white-space:pre-wrap;max-height:9em;overflow:auto;background:#f3f5f9;padding:14px;border-radius:10px}
+.steps{padding-left:24px}
+.steps li{padding:5px 0 8px 6px}
+.steps li::marker{font-weight:700;color:#5142cc}
+.steps details{font-size:13px;padding:8px 0 0;border:0}
+.steps a,.steps p{margin:4px 0}
+.steps p{font-size:14px;color:#50607a}
+#body>button+button,#detail details a{margin-left:8px}
+@media(max-width:450px){#filters button{padding:6px 11px}#body>button+button{margin:8px 0 0}}

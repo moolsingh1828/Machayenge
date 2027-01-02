@@ -42,26 +42,26 @@ function home(){
  viewing=false;active='';history.replaceState(null,'',location.pathname);display()
 }
 $('back').onclick=home
-function edit(item){
+function edit(item,draft=item){
  const body=modal(item?'Edit task':'New task')
  add(body,'label','What needs to be done?').htmlFor='description'
- const input=add(body,'textarea');input.id='description';input.rows=4;input.maxLength=1200;input.value=item?.prompt||''
+ const input=add(body,'textarea');input.id='description';input.rows=4;input.maxLength=1200;input.value=draft?.prompt||''
  input.placeholder='Describe the work and what you expect…'
  add(body,'label','Status').htmlFor='stage'
  const stage=add(body,'select');stage.id='stage'
  lanes.forEach((id,i)=>{add(stage,'option',names[i]).value=id})
- stage.value=item?.lane||'todo'
- const msg=add(body,'p','Saved only in this browser. Preparing an AI task lets you review it before publishing on GitHub.','muted')
+ stage.value=draft?.lane||'todo'
+ const msg=add(body,'p','Personal tasks stay in this browser. AI tasks require a public GitHub commit.','muted')
  const actions=add(body,'div',undefined,'actions')
  function save(remove=false){
   if(!remove&&!input.value.trim()){msg.textContent='Describe the task first.';return}
   const next=personal.filter(t=>t!==item)
   if(!remove)next.unshift({prompt:input.value.trim(),lane:stage.value})
   try{localStorage.setItem(key,JSON.stringify(next))}catch{msg.textContent='Browser storage unavailable. Task was not saved.';return}
-  personal=next;close();home()
+  personal=next;if(filter==='shared')filter='all';close();home()
  }
  button(actions,item?'Save changes':'Add to board',()=>save(),'primary')
- button(actions,'Prepare AI task',()=>{if(input.value.trim())compose(input.value.trim());else msg.textContent='Describe the task first.'})
+ button(actions,'Prepare AI task',()=>{if(input.value.trim())compose(input.value.trim(),value=>edit(item,{prompt:value,lane:stage.value}));else msg.textContent='Describe the task first.'})
  if(item)button(actions,'Delete',e=>{e.currentTarget.textContent='Confirm delete';e.currentTarget.onclick=()=>save(true)})
  input.focus?.()
 }
@@ -76,8 +76,41 @@ function status(c){
  }catch{}
  return c.state
 }
-function tile(lane,prompt,label,source,fn){
+let filter='all',dragged=null
+for(const id of ['all','mine','shared']){
+ $(id).onclick=()=>{filter=id;display()}
+}
+function stopDrag(){
+ dragged=null
+ for(const id of ['waiting','working','finished'])$(id).className=''
+}
+for(const [index,id] of ['waiting','working','finished'].entries()){
+ const zone=$(id)
+ zone.ondragover=e=>{
+  if(!dragged)return
+  e.preventDefault();e.dataTransfer.dropEffect='move';zone.className='target'
+ }
+ zone.ondragleave=e=>{if(!zone.contains?.(e.relatedTarget))zone.className=''}
+ zone.ondrop=e=>{
+  if(!dragged)return
+  e.preventDefault()
+  const item=dragged
+  stopDrag()
+  if(item.lane===lanes[index]||!personal.includes(item)||local)return
+  const next=personal.map(t=>t===item?{...t,lane:lanes[index]}:t)
+  try{localStorage.setItem(key,JSON.stringify(next))}
+  catch{note('Could not save the move. Check browser storage.');return}
+  personal=next;display()
+ }
+}
+function tile(lane,prompt,label,source,fn,item){
  const b=button($(lane),'',fn,'card')
+ if(item){
+  b.draggable=true
+  b.title='Drag to another column or click to change status'
+  b.ondragstart=e=>{dragged=item;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Personal task')}
+  b.ondragend=stopDrag
+ }
  add(b,'span',label,'tag')
  add(b,'strong',prompt)
  add(b,'small',source+'  →')
@@ -92,11 +125,12 @@ function display(){
  $('agents').replaceChildren();$('detail').replaceChildren()
  $('runs').hidden=local
  $('create').hidden=local
- if(!local)for(const t of personal)tile(t.lane,t.prompt,'Personal','Edit task',()=>edit(t))
+ if(!local&&filter!=='shared')for(const t of personal)tile(t.lane,t.prompt,'Personal','Edit task',()=>edit(t),t)
  for(const c of cards){
+  if(!local&&filter==='mine')continue
   const label=status(c)
   const lane=/^(accepted|accepted for testing|done|completed)$/i.test(label)?'done':/^(queued|ready|pending|blocked|waiting|rejected|planned|to do)$/i.test(label)?'todo':'tasks'
-  tile(lane,local?c.task.prompt.split('\nTask: ').at(-1):c.task.prompt,label,c.task.id,()=>openTask(c.task.id))
+  tile(lane,local?c.task.prompt.split('\nTask: ').at(-1):c.task.prompt,label,local?c.task.id:'GitHub · '+c.task.id,()=>openTask(c.task.id))
  }
  lanes.forEach((id,i)=>{
   const count=$(id).children.length
@@ -105,6 +139,8 @@ function display(){
  })
  const selected=cards.find(t=>t.task.id===active)
  $('board').hidden=!!(viewing&&selected);$('view').hidden=!$('board').hidden
+ $('filters').hidden=local||$('board').hidden
+ for(const id of ['all','mine','shared'])$(id).setAttribute('aria-pressed',String(filter===id))
  if(!selected||!viewing)return
  const {task,author,reviewer,state,pair,findings}=selected,d=$('detail')
  for(const [role,r] of [['Author',author],['Reviewer',reviewer]]){
@@ -116,30 +152,31 @@ function display(){
  if(selected.deps?.length)for(const id of selected.deps)button(d,'Open dependency · '+id,()=>openTask(id))
  if(findings?.length){
   const box=add(d,'div',undefined,'warning')
-  add(box,'b','Review flags')
+  add(box,'b','Check before accepting')
   for(const message of findings)add(box,'p',message)
  }
  if(author){
-  add(d,'small','AUTHOR  /  '+author.model)
+  const output=add(d,'details');add(output,'summary','View draft')
   let draft=author.output
   try{
    const parsed=JSON.parse(draft)
    if(Array.isArray(parsed.files))draft=parsed.files.map(f=>f.path+'\n'+f.content).join('\n\n')
   }catch{}
-  add(d,'pre',draft)
+  add(output,'pre',draft)
  }
  if(reviewer){
-  const box=add(d,'details');add(box,'summary','Reviewer feedback · '+reviewer.model);add(box,'p',reviewer.output)
-  if(!findings?.length)box.open=true
+  const box=add(d,'details');add(box,'summary','Reviewer feedback');add(box,'p',reviewer.output)
+
  }
  if(pair&&!author.demo){
   const actions=add(d,'div',undefined,'actions')
   button(actions,'Review decision',()=>decide(pair),'primary')
-  button(actions,'Export records',()=>saveJSON({author,reviewer},task.id+'-pair.json'))
+  const extra=add(d,'details');add(extra,'summary','Files and activity')
+  button(extra,'Download records',()=>saveJSON({author,reviewer},task.id+'-pair.json'))
   if(!local)button(actions,'Prepare follow-up',()=>compose('Follow-up to '+task.id+'\n'+task.prompt+'\nAddress the following review points: '+reviewer.output))
-  if(!local&&/^\d+$/.test(author.runId))link(actions,'View run ↗',gh+'/actions/runs/'+author.runId)
+  if(!local&&/^\d+$/.test(author.runId))link(extra,'View run ↗',gh+'/actions/runs/'+author.runId)
   if(!local){try{const saved=JSON.parse(localStorage.getItem('machayenge.review.'+task.id));if(saved?.record?.author?.output===author.output&&saved.record.reviewer.output===reviewer.output)add(d,'p','Your saved decision · '+saved.record.choice,'muted')}catch{}}
-  add(d,'p','Decisions download to your device. No generated code is executed.','muted')
+  add(extra,'p','Decisions download to your device. No generated code is executed.','muted')
  }
 }
 function card(task,author,reviewer){
@@ -175,17 +212,17 @@ function decide(pair){
  },'primary')
  add(body,'p','The file includes both original records. This action does not modify GitHub.','muted')
 }
-async function fetchRecord(path,optional=false,stage='r7'){
- const r=await fetch('https://raw.githubusercontent.com/'+repo+'/refs/heads/agents/shared/.agents/'+stage+'/'+path+'.json?t='+Math.floor(Date.now()/10000),{cache:'no-store',signal:AbortSignal.timeout(14000)})
+async function fetchRecord(path,optional=false,stage='r7',fresh=false){
+ const r=await fetch('https://raw.githubusercontent.com/'+repo+'/refs/heads/agents/shared/.agents/'+stage+'/'+path+'.json?t='+(fresh?Date.now():Math.floor(Date.now()/10000)),{cache:'no-store',signal:AbortSignal.timeout(14000)})
  if(optional&&r.status===404)return null
  if(!r.ok)throw Error('GitHub returned '+r.status)
  return r.json()
 }
-async function sync(){
+async function sync(fresh=false){
  const seq=++epoch
  loading=true;$('refresh').disabled=true
  try{
-  const q=await fetchRecord('queue')
+  const q=await fetchRecord('queue',false,'r7',fresh===true)
   if(!Array.isArray(q)||q.length>5||q.some(t=>typeof t.id!=='string'||!/^[a-z][a-z0-9-]{0,39}$/.test(t.id)||typeof t.prompt!=='string')||new Set(q.map(t=>t.id)).size!==q.length)throw Error('Check the GitHub queue format.')
   const rows=await Promise.all(q.map(async task=>card(task,...await Promise.all(['author','reviewer'].map(role=>fetchRecord('records/'+task.id+'.'+role,true))))))
   if(seq!==epoch)return
@@ -198,7 +235,7 @@ async function sync(){
   if(seq===epoch){note('Could not sync. '+e.message+' Previous results may be stale.');if(!cards.length)display();$('sync').textContent='Sync failed'}
  }finally{if(seq===epoch){loading=false;$('refresh').disabled=false}}
 }
-$('refresh').onclick=sync
+$('refresh').onclick=()=>sync(true)
 $('load').onclick=()=>{$('files').value='';$('files').click()}
 $('files').onchange=async e=>{
  const files=[...e.target.files]
@@ -215,27 +252,53 @@ $('files').onchange=async e=>{
  }catch(err){note(err.message)}
 }
 $('create').onclick=()=>edit()
-function compose(initial){
- const b=modal('New GitHub task')
- add(b,'p','This task will be public. Do not include private code, credentials or personal data. The two GitHub models start after you commit the queue.')
+function compose(initial,back){
+ const b=modal('Prepare AI task')
+ add(b,'p','GitHub tasks are public. Remove private information. The agents start only after you commit on GitHub.')
  add(b,'label','Task description').htmlFor='prompt'
  const prompt=add(b,'textarea');prompt.id='prompt';prompt.value=initial;prompt.maxLength=1200;prompt.rows=4;prompt.placeholder='Write a JavaScript function and include one test case…'
  const msg=add(b,'p',initial.length>1200?'Shorten this draft to 1200 characters before continuing.':'','muted')
- const prepare=button(b,'Prepare queue',async()=>{
+ const prepare=button(b,'Continue to GitHub steps',async()=>{
   if(prompt.value.length>1200){msg.textContent='Shorten the draft to 1200 characters before continuing.';return}
   if(!prompt.value.trim()){msg.textContent='Enter a task first.';return}
-  prepare.disabled=true
+  prepare.disabled=true;prompt.readOnly=true
   try{
-   const q=await fetchRecord('queue')
-   if(!Array.isArray(q)||q.length>=5)throw Error('Check the queue. It holds up to five tasks.')
-   const data=JSON.stringify([...q,{id:'task-'+Date.now(),prompt:prompt.value.trim()}],null,2)
-   prompt.readOnly=true;prepare.hidden=true
-   msg.textContent='Copy the full queue below. In GitHub, check that the original tasks have not changed, replace the JSON and commit to agents/shared. Return here and refresh.'
-   const box=add(b,'textarea');box.readOnly=true;box.rows=7;box.value=data;box.setAttribute('aria-label','Queue JSON')
-   const copy=button(b,'Copy queue',async()=>{try{await navigator.clipboard.writeText(data);copy.textContent='Copied'}catch{box.select();copy.textContent='Press Ctrl+C'}})
-   link(b,'Edit queue on GitHub ↗',gh+'/edit/agents/shared/.agents/r7/queue.json')
-  }catch(e){msg.textContent=e.message;prepare.disabled=false}
+   const q=await fetchRecord('queue',false,'r7',true)
+   if(!Array.isArray(q)||q.some(t=>!t||typeof t.id!=='string'||typeof t.prompt!=='string'))throw Error('The GitHub queue is invalid. Check it before continuing.')
+   if(q.length>=5)throw Error('The GitHub queue already has five tasks. Free a slot before preparing another.')
+   if(prepare.isConnected===false||!$('modal').open)return
+   const task={id:'task-'+Date.now(),prompt:prompt.value.trim()}
+   const data=JSON.stringify([...q,task],null,2)
+   const page=modal('Publish on GitHub')
+   add(page,'p',task.prompt,'preview')
+   add(page,'p','Nothing has been sent yet. Complete these steps to start the agents.','muted')
+   const steps=add(page,'ol',undefined,'steps')
+   const first=add(steps,'li')
+   const copy=button(first,'Copy updated queue',async()=>{
+    try{await navigator.clipboard.writeText(data);copy.textContent='Copied ✓'}
+    catch{details.open=true;box.select();copy.textContent='Press Ctrl+C to copy'}
+   },'primary')
+   const details=add(first,'details');add(details,'summary','Preview queue')
+   const box=add(details,'textarea');box.readOnly=true;box.rows=6;box.value=data;box.setAttribute('aria-label','Queue JSON')
+   const second=add(steps,'li')
+   link(second,'Open GitHub editor ↗',gh+'/edit/agents/shared/.agents/r7/queue.json')
+   add(second,'p','Compare the existing tasks with the preview. If anything changed, go back and prepare again. Otherwise replace the file contents with the copied text and commit to agents/shared.')
+   const last=add(steps,'li')
+   const check=button(last,'Check for my task',async()=>{
+    check.disabled=true;result.textContent='Checking GitHub…'
+    try{
+     const current=await fetchRecord('queue',false,'r7',true)
+     if(!current.some(t=>t.id===task.id&&t.prompt===task.prompt)){result.textContent='Not visible yet. Check that you committed the file, then try again in a few seconds.';return}
+     if(check.isConnected===false||!$('modal').open)return
+     filter='shared';close();home();await sync(true)
+    }catch{result.textContent='Could not check GitHub. Try again.'}
+    finally{check.disabled=false}
+   })
+   const result=add(last,'p','','muted');result.setAttribute('role','status')
+   button(page,'← Edit description',()=>compose(task.prompt,back))
+  }catch(e){msg.textContent=e.message;prepare.disabled=false;prompt.readOnly=false}
  },'primary')
+ if(back)button(b,'Back to personal task',()=>back(prompt.value))
 }
 display();sync()
 setInterval(()=>{if(!document.hidden&&!local&&!loading&&!$('modal').open)sync()},30000)
