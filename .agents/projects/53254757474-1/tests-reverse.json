@@ -1,0 +1,18 @@
+{
+  "id": "reverse",
+  "cases": [
+    {
+      "input": "a b",
+      "expected": "b a"
+    },
+    {
+      "input": "abcd",
+      "expected": "dcba"
+    },
+    {
+      "input": "A1",
+      "expected": "1A"
+    }
+  ],
+  "by": "acceptance"
+}
