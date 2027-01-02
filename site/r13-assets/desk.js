@@ -28,26 +28,92 @@ $('desktop').onclick=()=>{
  link(body,'Setup guide ↗',gh+'/tree/'+branch+'/offline-desktop')
 }
 let queue=[],cards=[],active=location.hash.startsWith('#task/')?location.hash.slice(6):'',local=false,epoch=0,loading=false
-function display(){
- $('tasks').replaceChildren();$('agents').replaceChildren();$('detail').replaceChildren()
- $('count').textContent=cards.length
- $('runs').hidden=local
- const selected=cards.find(t=>t.task.id===active)||cards[0]
- if(!selected){add($('detail'),'h2','No tasks yet');return}
- active=selected.task.id
- for(const c of cards){
-  const b=button($('tasks'),c.task.id,()=>{active=c.task.id;if(!local)history.replaceState(null,'','#task/'+active);display()})
-  b.setAttribute('aria-pressed',String(c===selected))
-  add(b,'span',c.state)
+const lanes=['todo','tasks','done'], names=['To do','In progress','Done']
+const key='machayenge.personal.v1'
+let personal=[], viewing=!!active
+try{
+ const data=JSON.parse(localStorage.getItem(key)||'[]')
+ if(Array.isArray(data))personal=data.filter(t=>typeof t?.prompt==='string'&&lanes.includes(t.lane))
+}catch{}
+$('tools').addEventListener('click',e=>{if(['A','BUTTON'].includes(e.target.tagName))$('tools').open=false})
+window.addEventListener('click',e=>{if(!$('tools').contains(e.target))$('tools').open=false})
+window.addEventListener('keydown',e=>{if(e.key==='Escape')$('tools').open=false})
+function home(){
+ viewing=false;active='';history.replaceState(null,'',location.pathname);display()
+}
+$('back').onclick=home
+function edit(item){
+ const body=modal(item?'Edit task':'New task')
+ add(body,'label','What needs to be done?').htmlFor='description'
+ const input=add(body,'textarea');input.id='description';input.rows=4;input.maxLength=1200;input.value=item?.prompt||''
+ input.placeholder='Describe the work and what you expect…'
+ add(body,'label','Status').htmlFor='stage'
+ const stage=add(body,'select');stage.id='stage'
+ lanes.forEach((id,i)=>{add(stage,'option',names[i]).value=id})
+ stage.value=item?.lane||'todo'
+ const msg=add(body,'p','Saved only in this browser. Preparing an AI task lets you review it before publishing on GitHub.','muted')
+ const actions=add(body,'div',undefined,'actions')
+ function save(remove=false){
+  if(!remove&&!input.value.trim()){msg.textContent='Describe the task first.';return}
+  const next=personal.filter(t=>t!==item)
+  if(!remove)next.unshift({prompt:input.value.trim(),lane:stage.value})
+  try{localStorage.setItem(key,JSON.stringify(next))}catch{msg.textContent='Browser storage unavailable. Task was not saved.';return}
+  personal=next;close();home()
  }
+ button(actions,item?'Save changes':'Add to board',()=>save(),'primary')
+ button(actions,'Prepare AI task',()=>{if(input.value.trim())compose(input.value.trim());else msg.textContent='Describe the task first.'})
+ if(item)button(actions,'Delete',e=>{e.currentTarget.textContent='Confirm delete';e.currentTarget.onclick=()=>save(true)})
+ input.focus?.()
+}
+function status(c){
+ if(!local&&c.pair)try{
+  const r=JSON.parse(localStorage.getItem('machayenge.review.'+c.task.id))?.record
+  if(r?.author.output===c.author.output&&r.reviewer.output===c.reviewer.output&&r.author.task.prompt===c.task.prompt){
+   if(r.choice==='accept-draft'&&!c.findings.length)return 'Accepted for testing'
+   if(r.choice==='request-revision')return 'Revision requested'
+   if(r.choice==='reject-draft')return 'Rejected'
+  }
+ }catch{}
+ return c.state
+}
+function tile(lane,prompt,label,source,fn){
+ const b=button($(lane),'',fn,'card')
+ add(b,'span',label,'tag')
+ add(b,'strong',prompt)
+ add(b,'small',source+'  →')
+}
+function openTask(id){
+ active=id;viewing=true
+ if(!local)history.replaceState(null,'','#task/'+id)
+ display();$('detail').focus?.()
+}
+function display(){
+ for(const id of lanes)$(id).replaceChildren()
+ $('agents').replaceChildren();$('detail').replaceChildren()
+ $('runs').hidden=local
+ $('create').hidden=local
+ if(!local)for(const t of personal)tile(t.lane,t.prompt,'Personal','Edit task',()=>edit(t))
+ for(const c of cards){
+  const label=status(c)
+  const lane=/^(accepted|accepted for testing|done|completed)$/i.test(label)?'done':/^(queued|ready|pending|blocked|waiting|rejected|planned|to do)$/i.test(label)?'todo':'tasks'
+  tile(lane,local?c.task.prompt.split('\nTask: ').at(-1):c.task.prompt,label,c.task.id,()=>openTask(c.task.id))
+ }
+ lanes.forEach((id,i)=>{
+  const count=$(id).children.length
+  $(['todoCount','count','doneCount'][i]).textContent=count
+  if(!count)add($(id),'p',['No tasks waiting','No active tasks','No completed tasks'][i],'empty')
+ })
+ const selected=cards.find(t=>t.task.id===active)
+ $('board').hidden=!!(viewing&&selected);$('view').hidden=!$('board').hidden
+ if(!selected||!viewing)return
  const {task,author,reviewer,state,pair,findings}=selected,d=$('detail')
  for(const [role,r] of [['Author',author],['Reviewer',reviewer]]){
   const item=add($('agents'),'div');add(item,'b',role[0]);add(item,'strong',role);add(item,'span',r?.model||'Pending')
  }
  const title=add(d,'div',undefined,'row')
- add(title,'h2',task.id);add(title,'strong',state,'pill');add(d,'p',task.prompt)
+ add(title,'h2',task.id);add(title,'strong',status(selected),'pill');add(d,'p',task.prompt)
  if(selected.notes)add(d,'p',selected.notes,'meta')
- if(selected.deps?.length)for(const id of selected.deps)button(d,'Open dependency · '+id,()=>{active=id;display()})
+ if(selected.deps?.length)for(const id of selected.deps)button(d,'Open dependency · '+id,()=>openTask(id))
  if(findings?.length){
   const box=add(d,'div',undefined,'warning')
   add(box,'b','Review flags')
@@ -123,13 +189,13 @@ async function sync(){
   if(!Array.isArray(q)||q.length>5||q.some(t=>typeof t.id!=='string'||!/^[a-z][a-z0-9-]{0,39}$/.test(t.id)||typeof t.prompt!=='string')||new Set(q.map(t=>t.id)).size!==q.length)throw Error('Check the GitHub queue format.')
   const rows=await Promise.all(q.map(async task=>card(task,...await Promise.all(['author','reviewer'].map(role=>fetchRecord('records/'+task.id+'.'+role,true))))))
   if(seq!==epoch)return
-  if(local)$('summary').textContent=''
+  if(local){$('summary').textContent='';viewing=location.hash.startsWith('#task/');active=location.hash.slice(6)}
   const changed=local||JSON.stringify(cards)!==JSON.stringify(rows)||!rows.length;local=false;queue=q;cards=rows
-  $('origin').textContent='GITHUB  /  AGENTS/SHARED';$('refresh').textContent='Refresh'
+  $('origin').textContent='GitHub';$('refresh').textContent='Refresh'
   $('sync').textContent='Checked '+new Date().toLocaleTimeString()+' · Every 30s'
   note();if(changed)display()
  }catch(e){
-  if(seq===epoch){note('Could not sync. '+e.message+' Previous results may be stale.');if(!cards.length)$('detail').textContent='Refresh to retry or open a local pair.';$('sync').textContent='Sync failed'}
+  if(seq===epoch){note('Could not sync. '+e.message+' Previous results may be stale.');if(!cards.length)display();$('sync').textContent='Sync failed'}
  }finally{if(seq===epoch){loading=false;$('refresh').disabled=false}}
 }
 $('refresh').onclick=sync
@@ -142,13 +208,13 @@ $('files').onchange=async e=>{
   if(pair.length===1)pair=[pair[0].author,pair[0].reviewer]
   const v=inspect(pair)
   const row=card(v.author.task,v.author,v.reviewer)
-  epoch++;local=true;loading=false;$('summary').textContent='';cards=[row];queue=[];note()
+  epoch++;local=true;history.replaceState(null,'',location.pathname);loading=false;$('summary').textContent='';cards=[row];queue=[];note();active=row.task.id;viewing=true
   $('refresh').disabled=false;$('refresh').textContent='GitHub queue'
-  $('origin').textContent='THIS DEVICE  /  PRIVATE REVIEW';$('sync').textContent='Local files · Sync paused'
+  $('origin').textContent='Private review';$('sync').textContent='Local files · Sync paused'
   display()
  }catch(err){note(err.message)}
 }
-$('create').onclick=()=>compose('')
+$('create').onclick=()=>edit()
 function compose(initial){
  const b=modal('New GitHub task')
  add(b,'p','This task will be public. Do not include private code, credentials or personal data. The two GitHub models start after you commit the queue.')
@@ -171,7 +237,7 @@ function compose(initial){
   }catch(e){msg.textContent=e.message;prepare.disabled=false}
  },'primary')
 }
-sync()
+display();sync()
 setInterval(()=>{if(!document.hidden&&!local&&!loading&&!$('modal').open)sync()},30000)
 
 const titles=['Agent messages','PR activation','Task claims','Team voting','Task delivery','Worker queue','AI handoff','Review decisions','Revision loop','Project board','Build versions','Validation & repair','Desktop workspace']
@@ -221,7 +287,7 @@ function showMemory(n=0){
    }else add(box,'p',memory.length?'Unavailable. Retry sync or check GitHub.':'Reading GitHub…','meta')
    link(box,'Source ↗',gh+'/tree/agents/shared/.agents/r'+(i+1))
    if(i===6&&Array.isArray(data))for(const t of data){
-    if(/^[a-z][a-z0-9-]{0,39}$/.test(t.id))button(box,'Review '+t.id,()=>{close();active=t.id;location.hash='task/'+t.id;if(local)sync();else display()})
+    if(/^[a-z][a-z0-9-]{0,39}$/.test(t.id))button(box,'Review '+t.id,()=>{close();viewing=true;active=t.id;location.hash='task/'+t.id;if(local)sync();else display()})
    }
    if(i>=5)button(box,'Open queue',()=>location.assign('/r'+(i+1)))
   }
@@ -258,7 +324,7 @@ $('syncAll').onclick=()=>syncAll()
 function decisions(){
  const b=modal('R8 · Review decisions')
  add(b,'p','Open a task to review its output. This history keeps the latest decision per public task in this browser. Private imports are never saved here.')
- button(b,'Review current task',()=>{close();$('detail').scrollIntoView()})
+ button(b,'Review current task',()=>{close();if(cards.length)openTask(active||cards[0].task.id)})
  button(b,'Open records',()=>{close();$('load').click()})
  let found=0
  try{
@@ -269,7 +335,7 @@ function decisions(){
    add(box,'b',verified.id+' · '+verified.choice)
    add(box,'p',verified.note)
    button(box,'Save again',()=>saveJSON(verified,'review-'+verified.id+'.json'))
-   button(box,'Remove from history',()=>{localStorage.removeItem(k);decisions()})
+   button(box,'Remove from history',()=>{localStorage.removeItem(k);display();decisions()})
    found++
   }
  }catch{add(b,'p','Some local history could not be read.')}
@@ -331,8 +397,8 @@ function projectView(n){
  }
 }
 function showProject(id){
- epoch++;loading=false;local=true;cards=project.cards;active=id
- $('origin').textContent='THIS DEVICE  /  PROJECT';$('sync').textContent='Local project · Sync paused'
+ epoch++;loading=false;local=true;history.replaceState(null,'',location.pathname);cards=project.cards;active=id;viewing=!!id
+ $('origin').textContent='Desktop project';$('sync').textContent='Local project · Sync paused'
  $('refresh').disabled=false;$('refresh').textContent='GitHub queue'
  $('summary').textContent=project.status.goal
  note();display()
@@ -370,7 +436,7 @@ $('folder').onchange=async e=>{
    if(/^(desktop-(check|repair)|versions\/version-[a-zA-Z0-9]{6}\/(check|repair)-[a-zA-Z0-9]{6}\/(findings|proposal))\.json$/.test(key))reports.push({name:key,data:await read(key)})
   }
   project={status,cards:rows,versions,reports,active:history.at(-1)}
-  showProject(rows[0].task.id);projectView(projectSection)
+  showProject('');if(projectSection===10)close();else projectView(projectSection)
  }catch(err){close();note('Project could not be read. '+err.message)}
 }
 function route(){
@@ -383,7 +449,7 @@ function route(){
   let initial=''
   try{initial=sessionStorage.getItem('machayenge.draft')||'';sessionStorage.removeItem('machayenge.draft')}catch{}
   compose(initial)
- }else if(hash.startsWith('#task/')){active=hash.slice(6);if(cards.length)display()}
+ }else if(hash.startsWith('#task/')){active=hash.slice(6);viewing=true;if(cards.length)display()}else if(!hash){viewing=false;display()}
 }
 window.addEventListener('hashchange',route)
 $('modal').addEventListener('close',()=>{if(!location.hash.startsWith('#task/'))history.replaceState(null,'',location.pathname)})

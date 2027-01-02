@@ -2,26 +2,32 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>Machayenge · Agent workspace</title>
-<link rel="stylesheet" href="/r13-assets/desk.css">
-<script type="module" src="/r13-assets/desk.js"></script></head>
+<title>Machayenge · Project board</title>
+<link rel="stylesheet" href="/r13-assets/desk.css?board=1">
+<script type="module" src="/r13-assets/desk.js?board=1"></script></head>
 <body>
-<header><div class="wrap row"><a class="brand" href="/"><i> M </i>Machayenge <small>R13</small></a><nav><a href="#sprints">All sprints</a><a href="/planner">Planner</a><a href="/v3">Checklist</a><a href="/r6">Workers</a><a href="/r7">AI queue</a><button id="desktop">Desktop app ↗</button></nav></div></header>
+<header><div class="wrap row"><a class="brand" href="/"><i>M</i>Machayenge</a>
+<nav><button id="project">Open project</button><details id="tools"><summary>Tools</summary>
+<div class="menu">
+<small>Planning</small><a href="/planner">Planner</a><a href="/v3">Checklist</a><a href="#history">Review history</a>
+<small>Agents</small><a href="#pipeline">Shared memory</a><a href="/r6">Workers</a><a href="/r7">AI queue</a><a href="#sprints">All sprints</a><button id="syncAll">Sync all</button>
+<small>Desktop</small><button id="load">Review files</button><a href="#builds">Builds &amp; repairs</a><button id="desktop">Desktop setup</button>
+</div></details></nav></div></header>
 <main class="wrap">
-<div class="row intro"><div><small id="origin">GITHUB &nbsp; / &nbsp; AGENTS/SHARED</small><h1>Agent workspace</h1></div>
-<div class="actions"><button id="project">Open project</button><button id="load">Review files</button><button class="primary" id="create">＋ New task</button></div></div>
+<div class="row intro"><div><h1>Project board</h1><div class="source"><span id="origin">GitHub</span> · <span id="sync" role="status">Connecting…</span> <button id="refresh">Refresh</button></div></div>
+<button class="primary" id="create">＋ New task</button></div>
 <input id="files" type="file" accept=".json" multiple hidden>
 <input id="folder" type="file" multiple webkitdirectory hidden>
-<div id="shortcuts"><a href="#sprints">R1–R13 · Sprint directory</a><a href="#pipeline">Shared memory</a><a href="#history">Decisions</a><a href="#builds">Builds &amp; repairs</a><button id="syncAll">Sync all</button></div>
 <div id="summary" role="status"></div>
 <div id="alert" role="alert" hidden></div>
-<div class="layout">
-<aside><section><div class="row"><h2>Tasks <span id="count"></span></h2><button id="refresh">Refresh</button></div>
-<p id="sync" role="status">Connecting to GitHub…</p><div id="tasks"></div></section>
-<section><h2>Agent handoff</h2><div id="agents"></div><a id="runs" href="https://github.com/moolsingh1828/Machayenge/actions/workflows/r7-ai.yml" target="_blank" rel="noopener">Workflow runs ↗</a></section></aside>
-<section id="detail"><h2>Loading workspace…</h2></section>
+<div id="board" aria-label="Task board">
+<section><h2>To do <span id="todoCount"></span></h2><div id="todo"></div></section>
+<section><h2>In progress <span id="count"></span></h2><div id="tasks"></div></section>
+<section><h2>Done <span id="doneCount"></span></h2><div id="done"></div></section>
 </div>
-<footer>R13 web edition · GitHub tasks use the R7 model workflow. Local records stay in this browser. For local planning, builds, repairs and rollback, use the desktop app.</footer>
+<div id="view" hidden><button id="back">← Back to board</button>
+<section id="detail" tabindex="-1"></section>
+<details><summary>Agent details</summary><div id="agents"></div><a id="runs" href="https://github.com/moolsingh1828/Machayenge/actions/workflows/r7-ai.yml" target="_blank" rel="noopener">Workflow runs ↗</a></details></div>
 </main>
 <dialog id="modal"><div class="row"><h2 id="heading"></h2><button id="close">Close</button></div><div id="body"></div></dialog>
 </body></html>
