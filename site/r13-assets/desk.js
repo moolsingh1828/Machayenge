@@ -258,7 +258,7 @@ function compose(initial,back){
  add(b,'label','Task description').htmlFor='prompt'
  const prompt=add(b,'textarea');prompt.id='prompt';prompt.value=initial;prompt.maxLength=1200;prompt.rows=4;prompt.placeholder='Write a JavaScript function and include one test case…'
  const msg=add(b,'p',initial.length>1200?'Shorten this draft to 1200 characters before continuing.':'','muted')
- const prepare=button(b,'Continue to GitHub steps',async()=>{
+ const prepare=button(b,'Continue',async()=>{
   if(prompt.value.length>1200){msg.textContent='Shorten the draft to 1200 characters before continuing.';return}
   if(!prompt.value.trim()){msg.textContent='Enter a task first.';return}
   prepare.disabled=true;prompt.readOnly=true
@@ -269,10 +269,21 @@ function compose(initial,back){
    if(prepare.isConnected===false||!$('modal').open)return
    const task={id:'task-'+Date.now(),prompt:prompt.value.trim()}
    const data=JSON.stringify([...q,task],null,2)
-   const page=modal('Publish on GitHub')
+   const page=modal('Send to agents')
    add(page,'p',task.prompt,'preview')
-   add(page,'p','Nothing has been sent yet. Complete these steps to start the agents.','muted')
-   const steps=add(page,'ol',undefined,'steps')
+   add(page,'p','Nothing has been sent. Your task becomes public only after you confirm it on GitHub or in the Windows helper.','muted')
+   const setup=add(page,'details')
+   add(setup,'summary','First time? Set up the Windows helper')
+   add(setup,'p','Download and extract the project ZIP. Open the Send-to-agents folder. Keep Send.cmd and send.mjs together. Requires Node.js 22+ and Git with write access to this project.')
+   link(setup,'Download project ZIP ↗',gh+'/archive/refs/heads/main.zip')
+   const guide=add(page,'ol',undefined,'steps')
+   const save=add(guide,'li')
+   button(save,'Download task',()=>saveJSON(task,'machayenge-'+task.id+'.json'),'primary')
+   add(guide,'li','Double-click Send.cmd to open the latest task in Downloads, or drag the downloaded file onto Send.cmd. Check the task and type SEND to publish.')
+   const last=add(guide,'li')
+   const manual=add(page,'details')
+   add(manual,'summary','Use GitHub without the Windows helper')
+   const steps=add(manual,'ol',undefined,'steps')
    const first=add(steps,'li')
    const copy=button(first,'Copy updated queue',async()=>{
     try{await navigator.clipboard.writeText(data);copy.textContent='Copied ✓'}
@@ -283,7 +294,7 @@ function compose(initial,back){
    const second=add(steps,'li')
    link(second,'Open GitHub editor ↗',gh+'/edit/agents/shared/.agents/r7/queue.json')
    add(second,'p','Compare the existing tasks with the preview. If anything changed, go back and prepare again. Otherwise replace the file contents with the copied text and commit to agents/shared.')
-   const last=add(steps,'li')
+   add(steps,'li','Return here and choose Check for my task.')
    const check=button(last,'Check for my task',async()=>{
     check.disabled=true;result.textContent='Checking GitHub…'
     try{
