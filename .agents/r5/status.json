@@ -1,0 +1,36 @@
+{
+  "run": "r5",
+  "decision": "8c308cace54b5111b3ef4b74eea227074b6587eb",
+  "delivered": 3,
+  "total": 3,
+  "ready": [],
+  "tasks": [
+    {
+      "id": "core",
+      "owner": "A",
+      "path": "report/summary.mjs",
+      "branch": "agent/r4-a",
+      "state": "delivered",
+      "commit": "6e8ca085804b4e3abe87a64dfa5d1700ce62bbc8",
+      "blob": "a5736c6f9ce5a0d8a77a9dd25b694e29574c15b1"
+    },
+    {
+      "id": "cli",
+      "owner": "B",
+      "path": "report/cli.mjs",
+      "branch": "agent/r4-b",
+      "state": "delivered",
+      "commit": "fa40fde3466c25482d2ef3d2b4cfb5b000881aa1",
+      "blob": "0a36613caaf26a6c2c1cb89782e035369916af95"
+    },
+    {
+      "id": "tests",
+      "owner": "C",
+      "path": "report/summary.test.mjs",
+      "branch": "agent/r4-c",
+      "state": "delivered",
+      "commit": "dc9a0bf06e836b7ff8b7bffda7e1d76dbfdea045",
+      "blob": "2eb2f932db896bcfce4df2c5504f62c51ca7e93c"
+    }
+  ]
+}

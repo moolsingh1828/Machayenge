@@ -1,0 +1,10 @@
+{
+  "task": {
+    "id": "count-blocked-001",
+    "prompt": "Write a JavaScript function countBlocked(statuses) that counts only exact lowercase 'blocked' strings in an array. Throw TypeError if input is not an array. Include one example."
+  },
+  "role": "author",
+  "model": "qwen2.5-coder:1.5b",
+  "runId": "53132596370",
+  "output": "```javascript\nfunction countBlocked(statuses) {\n  if (!Array.isArray(statuses)) {\n    throw new TypeError('Input must be an array');\n  }\n  \n  return statuses.filter(status => status === 'blocked').length;\n}\n\n// Example usage:\nconsole.log(countBlocked(['active', 'blocked', 'inactive'])); // Output: 1\n```"
+}

@@ -1,0 +1,15 @@
+{
+  "task": {
+    "id": "sprint-001",
+    "kind": "summary",
+    "statuses": [
+      "done",
+      "active",
+      "pending",
+      "blocked",
+      "done"
+    ]
+  },
+  "owner": "A",
+  "run": "53131507932"
+}

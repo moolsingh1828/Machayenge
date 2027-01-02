@@ -1,0 +1,4 @@
+[
+  {"id":"sprint-001","kind":"summary","statuses":["done","active","pending","blocked","done"]},
+  {"id":"review-001","kind":"review","needs":"sprint-001"}
+]

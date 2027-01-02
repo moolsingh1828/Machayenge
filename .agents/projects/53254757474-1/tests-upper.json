@@ -1,0 +1,18 @@
+{
+  "id": "upper",
+  "cases": [
+    {
+      "input": "Hi there",
+      "expected": "HI THERE"
+    },
+    {
+      "input": "a2",
+      "expected": "A2"
+    },
+    {
+      "input": " A ",
+      "expected": " A "
+    }
+  ],
+  "by": "acceptance"
+}

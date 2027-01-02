@@ -1,0 +1,37 @@
+[
+  {
+    "task": "core",
+    "decision": "8c308cace54b5111b3ef4b74eea227074b6587eb",
+    "owner": "A",
+    "path": "report/summary.mjs",
+    "branch": "agent/r4-a",
+    "commit": "6e8ca085804b4e3abe87a64dfa5d1700ce62bbc8",
+    "blob": "a5736c6f9ce5a0d8a77a9dd25b694e29574c15b1",
+    "inputs": {}
+  },
+  {
+    "task": "cli",
+    "decision": "8c308cace54b5111b3ef4b74eea227074b6587eb",
+    "owner": "B",
+    "path": "report/cli.mjs",
+    "branch": "agent/r4-b",
+    "commit": "fa40fde3466c25482d2ef3d2b4cfb5b000881aa1",
+    "blob": "0a36613caaf26a6c2c1cb89782e035369916af95",
+    "inputs": {
+      "core": "a5736c6f9ce5a0d8a77a9dd25b694e29574c15b1"
+    }
+  },
+  {
+    "task": "tests",
+    "decision": "8c308cace54b5111b3ef4b74eea227074b6587eb",
+    "owner": "C",
+    "path": "report/summary.test.mjs",
+    "branch": "agent/r4-c",
+    "commit": "dc9a0bf06e836b7ff8b7bffda7e1d76dbfdea045",
+    "blob": "2eb2f932db896bcfce4df2c5504f62c51ca7e93c",
+    "inputs": {
+      "core": "a5736c6f9ce5a0d8a77a9dd25b694e29574c15b1",
+      "cli": "0a36613caaf26a6c2c1cb89782e035369916af95"
+    }
+  }
+]

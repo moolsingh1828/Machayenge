@@ -1,0 +1,6 @@
+{
+  "id": "upper",
+  "expression": "input.toUpperCase()",
+  "attempt": 1,
+  "author": "qwen2.5-coder:1.5b"
+}

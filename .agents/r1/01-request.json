@@ -1,0 +1,16 @@
+{
+  "from": "A",
+  "to": "B",
+  "type": "request",
+  "run": "r1",
+  "requirement": "Summarize the completion of a sprint from its array of status strings without mutating input.",
+  "contract": {
+    "export": "named summarizeSprint(statuses) in r1/summary.mjs",
+    "input": "An array containing only the case-sensitive strings pending, active, done, blocked. Throw TypeError for non-arrays, invalid values or holes.",
+    "output": "Plain object { total, pending, active, done, blocked, complete }. Include every count, including zeros. complete is true only when the array is nonempty and all statuses are done."
+  },
+  "proposedSplit": {
+    "A": "Implement r1/summary.mjs",
+    "B": "Write r1/summary.test.mjs using node:test. Please suggest an edge case and confirm this split."
+  }
+}

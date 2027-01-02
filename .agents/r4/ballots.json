@@ -1,0 +1,5 @@
+[
+  {"voter":"A","plansBlob":"ac766587a07ca37d391b0059cd5af7d6cbe4d15a","choice":"B","rank":["core","tests","cli"],"reason":"B explicitly specifies nonmutation, stdin to EOF, exact line endings and both exit codes, making the interface easy to verify."},
+  {"voter":"B","plansBlob":"ac766587a07ca37d391b0059cd5af7d6cbe4d15a","choice":"B","rank":["tests","cli","core"],"reason":"B preserves the existing summarizeSprint interface and explicitly defines EOF handling, LF line endings, both exit codes and input immutability."},
+  {"voter":"C","plansBlob":"ac766587a07ca37d391b0059cd5af7d6cbe4d15a","choice":"B","rank":["tests","cli","core"],"reason":"B specifies EOF, exact output streams, exit codes and input immutability, making the contract straightforward to test."}
+]

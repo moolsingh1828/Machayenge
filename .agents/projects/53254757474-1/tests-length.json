@@ -1,0 +1,18 @@
+{
+  "id": "length",
+  "cases": [
+    {
+      "input": "a b",
+      "expected": "3"
+    },
+    {
+      "input": "",
+      "expected": "0"
+    },
+    {
+      "input": "AB",
+      "expected": "2"
+    }
+  ],
+  "by": "acceptance"
+}

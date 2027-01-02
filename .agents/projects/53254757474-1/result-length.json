@@ -1,0 +1,6 @@
+{
+  "id": "length",
+  "expression": "(input.length)",
+  "attempt": 2,
+  "author": "qwen2.5-coder:3b"
+}

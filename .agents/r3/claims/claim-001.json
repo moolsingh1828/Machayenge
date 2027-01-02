@@ -1,0 +1,7 @@
+{
+  "run": "r3",
+  "task": "claim-001",
+  "taskBlob": "7f8e5b06224ad26aab24dfc95b15a34a2c14bb88",
+  "agent": "A",
+  "approach": "Focus on checkpoint recovery and duplicate work after a forced interruption."
+}
