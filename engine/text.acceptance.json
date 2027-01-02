@@ -1,0 +1,8 @@
+{
+ "goal":"Build a text utility with character count, uppercase conversion and reversed text. Preserve all spaces.",
+ "tasks":[
+ {"id":"length","description":"Count all characters including spaces.","cases":[{"input":"a b","expected":"3"},{"input":"","expected":"0"},{"input":"AB","expected":"2"}]},
+ {"id":"upper","description":"Convert every letter to uppercase.","cases":[{"input":"Hi there","expected":"HI THERE"},{"input":"a2","expected":"A2"},{"input":" A ","expected":" A "}]},
+ {"id":"reverse","description":"Reverse the characters of input.","cases":[{"input":"a b","expected":"b a"},{"input":"abcd","expected":"dcba"},{"input":"A1","expected":"1A"}]}
+ ]
+}
