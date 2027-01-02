@@ -1,0 +1,32 @@
+{
+  "goal": "Build a text utility with character count, uppercase conversion and reversed text. Preserve all spaces.",
+  "plan": {
+    "title": "Text Utility",
+    "tasks": [
+      {
+        "id": "length",
+        "label": "Character Count",
+        "description": "Count all characters including spaces.",
+        "file": "feature-length.js",
+        "author": "qwen2.5-coder:3b",
+        "tester": "qwen2.5-coder:1.5b"
+      },
+      {
+        "id": "upper",
+        "label": "Uppercase Conversion",
+        "description": "Convert every letter to uppercase.",
+        "file": "feature-upper.js",
+        "author": "qwen2.5-coder:1.5b",
+        "tester": "qwen2.5-coder:3b"
+      },
+      {
+        "id": "reverse",
+        "label": "Reverse Text",
+        "description": "Reverse the characters of input.",
+        "file": "feature-reverse.js",
+        "author": "qwen2.5-coder:3b",
+        "tester": "qwen2.5-coder:1.5b"
+      }
+    ]
+  }
+}
