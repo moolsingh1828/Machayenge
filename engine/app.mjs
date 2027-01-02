@@ -29,7 +29,15 @@ export function records(spec){
  return {clean,save,remove,view}
 }
 
-export function mount(spec,api,storeKey){
+export function mount(spec,api,storeKey,remote=false){
+ let saved=[],busy=false
+ async function request(path='',method='GET',payload){
+  const r=await fetch('/api/records'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  const data=await r.json()
+  if(!r.ok)throw Error(data)
+  saved=data
+  return data.map(r=>api.clean(r.values))
+ }
  const el=id=>document.getElementById(id)
  function make(parent,tag,text){
   const n=document.createElement(tag)
@@ -66,36 +74,53 @@ export function mount(spec,api,storeKey){
    for(const f of spec.fields)make(tr,'td',row[f.key])
    const actions=make(tr,'td')
    make(actions,'button','Edit').onclick=()=>{
+    if(busy)return
     editing=index
     for(const f of spec.fields)inputs[f.key].value=row[f.key]
     el('submit').textContent='Save changes';el('cancel').hidden=false
     inputs[spec.fields[0].key].focus()
    }
    make(actions,'button','Delete').onclick=()=>{
-    if(confirm('Delete this record?'))persist(api.remove(rows,index))
+    if(!busy&&confirm('Delete this record?'))return persist(api.remove(rows,index),index,true)
    }
   }
  }
- function persist(next){
-  try{localStorage.setItem(storeKey,JSON.stringify(next))}
-  catch{el('message').textContent='Storage unavailable. Changes were not saved.';return}
-  rows=next;reset();el('search').value='';draw();el('message').textContent='Saved in this browser.'
+ async function persist(next,index=editing,deleting=false){
+  if(busy)return
+  busy=true;el('submit').disabled=true
+  try{
+   if(remote){
+    const record=saved[index]
+    const payload={revision:record?.revision,values:deleting?undefined:next[index<0?next.length-1:index]}
+    rows=await request(record?'/'+record.id:'',deleting?'DELETE':record?'PUT':'POST',payload)
+   }else{
+    localStorage.setItem(storeKey,JSON.stringify(next));rows=next
+   }
+   reset();el('search').value='';draw();el('message').textContent=remote?'Saved to SQLite.':'Saved in this browser.'
+  }catch(e){el('message').textContent=remote?e.message:'Storage unavailable. Changes were not saved.'}
+  finally{busy=false;el('submit').disabled=false}
  }
  form.onsubmit=e=>{
   e.preventDefault()
-  try{persist(api.save(rows,editing,Object.fromEntries(spec.fields.map(f=>[f.key,inputs[f.key].value]))))}
+  try{return persist(api.save(rows,editing,Object.fromEntries(spec.fields.map(f=>[f.key,inputs[f.key].value]))))}
   catch(error){el('message').textContent=error.message}
  }
  el('cancel').onclick=reset;el('search').oninput=draw
+ if(remote){
+  busy=true;el('submit').disabled=true;el('message').textContent='Loading records…'
+  return request().then(data=>{
+   rows=data;reset();draw();busy=false;el('submit').disabled=false;el('message').textContent='Saved on this computer in SQLite.'
+  }).catch(()=>{el('message').textContent='Database unavailable. Start the server and reload.'})
+ }
  try{rows=JSON.parse(localStorage.getItem(storeKey)||'[]').map(api.clean)}
  catch{el('message').textContent='Cannot read existing data. Saving is disabled to preserve it.';el('submit').disabled=true;form.onsubmit=e=>e.preventDefault()}
  reset();draw()
 }
 
-export function render(spec,key){
+export function render(spec,key,remote=false){
  const data=JSON.stringify(spec).replaceAll('<','\\u003c')
  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${remote?"connect-src 'self';":""} script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Offline tracker</title>
 <style>
 *{box-sizing:border-box}body{max-width:1000px;margin:5vh auto;padding:0 4%;font:16px/1.5 system-ui;color:#182d37;background:#f4f7f7}
@@ -111,5 +136,5 @@ td,th{border-bottom:1px solid #e7ecec;padding:10px;overflow-wrap:anywhere;min-wi
 <header><div><h1 id="title"></h1><p id="note"></p></div><div><span id="metric"></span><strong id="value"></strong></div></header>
 <form id="form"><div id="fields"></div><button id="submit" type="submit"></button><button id="cancel" type="button">Cancel</button><p role="status" id="message">Stored only in this browser.</p></form>
 <section><input type="search" aria-label="Search records" id="search"><table><thead><tr id="headers"></tr></thead><tbody id="list"></tbody></table><p id="empty"></p></section>
-<script>const spec=${data};document.title=spec.title;(${mount})(spec,(${records})(spec),${JSON.stringify(key)})</script></html>`
+<script>const spec=${data};document.title=spec.title;(${mount})(spec,(${records})(spec),${JSON.stringify(key)},${remote})</script></html>`
 }

@@ -1,0 +1,1 @@
+{"goal":"Build an expense tracker with exactly three required fields: amount (number in INR), date (date), category (choice of Food or Travel). Show the sum of expense amounts in INR."}

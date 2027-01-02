@@ -68,14 +68,21 @@ export function verify(spec,html){
  return ['script syntax','element IDs','add','search','edit','delete','aggregate','input validation']
 }
 
-export async function build({goal,root='runs',ask=generate,parallel=1,log=console.log}){
+export async function build({goal,root='runs',ask=generate,parallel=1,assemble,store,log=console.log}){
  if(typeof goal!=='string'||!goal.trim()||goal.length>700)throw Error('Enter a tracker goal up to 700 characters')
  mkdirSync(root,{recursive:true})
  const dir=mkdtempSync(join(root,'run-'))
  log('Run folder '+dir)
  const save=(name,data)=>writeFileSync(join(dir,name+'.json'),JSON.stringify(data,null,2),{flag:'wx'})
  const read=name=>JSON.parse(readFileSync(join(dir,name+'.json'),'utf8'))
+ async function publish(key,value){
+  if(store){
+   await store.put(key,value)
+   assert.deepEqual(await store.get(key),value)
+  }
+ }
  save('request',{goal})
+ await publish('request',{goal})
  const jobs=[
   ['plan',[],1,plan,'Plan a single-table tracker. Give its title and one specific short assignment each for fields, summary metric and interface text.'],
   ['data',['plan'],1,fields,'Design required fields. Use lowercase keys. Money is number. Respect explicit field types and exact option values given in the goal. Use empty choices except for a choice field with 2–12 options.'],
@@ -83,10 +90,14 @@ export async function build({goal,root='runs',ask=generate,parallel=1,log=consol
   ['metric',['plan','data'],0,metric,'Use an existing field key. For money or quantity sum a number field. Otherwise count records. Include units in label.']
  ]
  const tasks=jobs.map(([id,dependencies,m])=>({id,dependencies,model:models[m]}))
- save('assignments',tasks)
+ save('assignments',tasks);await publish('assignments',tasks)
  const report=await runTaskGraph({tasks,concurrency:parallel,execute:async({id,dependencies,model})=>{
   const [,,,schema,system]=jobs.find(j=>j[0]===id)
-  const memory=Object.fromEntries(dependencies.map(k=>[k,read(k)]))
+  const memory=Object.fromEntries(await Promise.all(dependencies.map(async k=>{
+   const value=store?await store.get(k):read(k)
+   assert.deepEqual(value,read(k))
+   return [k,value]
+  })))
   let correction=''
   for(let attempt=1;attempt<=3;attempt++){
    log(id+' · '+model+' · attempt '+attempt)
@@ -99,7 +110,7 @@ export async function build({goal,root='runs',ask=generate,parallel=1,log=consol
      if(!target||value.operation==='sum'&&target.type!=='number')throw Error('Use an existing field. Sum requires a numeric field.')
      if(/\b(total|sum|expenses?|spending)\b/i.test(goal)&&!/\bcount\b/i.test(goal)&&value.operation!=='sum')throw Error('The requested total needs sum on a numeric field.')
     }
-    save(id,value)
+    await publish(id,value);save(id,value)
     return {file:id+'.json',attempt,model}
    }catch(error){
     correction=error.message.slice(0,250)
@@ -109,17 +120,22 @@ export async function build({goal,root='runs',ask=generate,parallel=1,log=consol
    }
   }
  }})
- save('report',report)
+ save('report',report);await publish('report',report)
  if(report.tasks.some(t=>t.status!=='succeeded'))throw Error('No release. See '+join(dir,'report.json')+' '+JSON.stringify(report.tasks.filter(t=>t.status==='failed')))
  const spec={title:read('plan').title,fields:read('data').fields,copy:read('copy'),metric:read('metric')}
  const key='machayenge-'+createHash('sha256').update(JSON.stringify([goal,spec.fields])).digest('hex').slice(0,20)
- const html=render(spec,key)
+ const html=render(spec,key,Boolean(assemble))
  let tests
  try{tests=verify(spec,html)}catch(e){save('validation',{passed:false,error:e.message});throw e}
- save('validation',{passed:true,tests})
+
  const stage=join(dir,'stage')
  mkdirSync(stage)
  writeFileSync(join(stage,'index.html'),html,{flag:'wx'})
+ try{
+  if(assemble)tests.push(...await assemble(stage,spec))
+ }catch(e){save('validation',{passed:false,error:e.message});throw e}
+ save('validation',{passed:true,tests})
+ await publish('validation',{passed:true,tests})
  renameSync(stage,join(dir,'delivery'))
  log('Delivered '+join(dir,'delivery','index.html'))
  return dir
