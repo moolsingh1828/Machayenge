@@ -3,12 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       goal:
-        description: Public goal for a text or number utility with 2 to 5 outputs from one input
+        description: Public goal for a text or number utility with 2 to 5 linked outputs from one input
         required: true
         type: string
   push:
     branches: [main]
-    paths: ['engine/text.acceptance.json']
+    paths: ['engine/chain.acceptance.json']
 permissions:
   contents: write
 jobs:
@@ -46,5 +46,5 @@ jobs:
         if: always()
         with:
           name: integration-report
-          path: builds/*/*.json
+          path: builds/**/*.json
           if-no-files-found: ignore

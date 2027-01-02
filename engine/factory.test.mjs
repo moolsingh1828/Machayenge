@@ -64,3 +64,27 @@ test('shared memory uses only the run directory with create-only requests',async
  await assert.rejects(mem.put('plan',{}),/Conflicting/)
  await assert.rejects(mem.get('../escape'))
 })
+
+import {evaluate,checkPipeline} from './integrate.mjs'
+test('a dependent reads the verified result, routes it and never starts if its parent failed',async t=>{
+ const dependent={...plan,tasks:[plan.tasks[0],{...plan.tasks[1],from:1}]}
+ const observed=[]
+ const ask=async(model,kind,prompt,ctx)=>{
+  if(kind==='plan')return dependent
+  if(ctx.task.id==='upper')observed.push(ctx.upstream.expression)
+  return generate(model,kind,prompt,ctx)
+ }
+ const root=temp(t)
+ const chainExecute=(code,samples,parents)=>parents?samples.map(({id,input})=>evaluate({length:x=>x.length,upper:x=>x.toUpperCase()},parents,id,input)):execute(code,samples)
+ await factory({root,goal,generate:ask,execute:chainExecute,checks:[{input:'abc',outputs:['3','3']}]})
+ assert.deepEqual([...new Set(observed)],['input.length'])
+ observed.length=0
+ await assert.rejects(factory({root,goal,generate:ask,execute:async()=>[]}),/Release blocked/)
+ assert.equal(observed.length,0)
+})
+test('invalid dependencies and mismatched integrated results cannot pass',async()=>{
+ assert.throws(()=>assign({...plan,tasks:[{...plan.tasks[0],from:1},plan.tasks[1]]}))
+ assert.throws(()=>evaluate({},{a:'b',b:'a'},'a','text'))
+ const parts=[{task:{id:'a',parent:null},code:''}]
+ await assert.rejects(checkPipeline(parts,[{input:'a',outputs:['A']}],async()=>['a']),/Pipeline mismatch/)
+})

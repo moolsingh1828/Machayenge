@@ -1,6 +1,6 @@
 const str={type:'string',minLength:1,maxLength:140}
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
-const feature=obj({id:{type:'string',pattern:'^[a-z][a-z0-9-]{0,23}$'},label:str,description:str})
+const feature=obj({id:{type:'string',pattern:'^[a-z][a-z0-9-]{0,23}$'},label:str,description:str,from:{type:"integer",minimum:0,maximum:4}})
 export const schemas={
  plan:obj({title:str,tasks:{type:'array',minItems:2,maxItems:5,items:feature}}),
  cases:obj({cases:{type:'array',minItems:2,maxItems:5,items:obj({input:str,expected:str})}}),
@@ -9,12 +9,13 @@ export const schemas={
 export const models=['qwen2.5-coder:3b','qwen2.5-coder:1.5b']
 const valid=s=>typeof s==='string'&&s.trim()&&s.length<=140
 export function assign(plan){
- if(!valid(plan?.title)||!Array.isArray(plan.tasks)||plan.tasks.length<2||plan.tasks.length>5)throw Error('Plan needs 2 to 5 independent features')
+ if(!valid(plan?.title)||!Array.isArray(plan.tasks)||plan.tasks.length<2||plan.tasks.length>5)throw Error('Plan needs 2 to 5 features')
  const seen=new Set()
- return {title:plan.title,tasks:plan.tasks.map(({id,label,description},i)=>{
+ return {title:plan.title,tasks:plan.tasks.map(({id,label,description,from=0},i)=>{
   if(typeof id!=='string'||!/^[a-z][a-z0-9-]{0,23}$/.test(id)||seen.has(id)||!valid(label)||!valid(description))throw Error('Invalid or duplicate feature')
+  if(!Number.isInteger(from)||from<0||from>i)throw Error('Use 0 for original input or an earlier one-based task number for from')
   seen.add(id)
-  return {id,label,description,file:'feature-'+id+'.js',author:models[i%2],tester:models[1-i%2]}
+  return {id,label,description,from,parent:from?plan.tasks[from-1].id:null,file:'feature-'+id+'.js',author:models[i%2],tester:models[1-i%2]}
  })}
 }
 export function casesFor(data){
@@ -43,9 +44,11 @@ export async function retry(action){
 export async function coordinate(goal,generate,required=[]){
  if(!valid(goal?.slice?.(0,140))||goal.length>700)throw Error('Use a short public goal up to 700 characters')
  return retry(async(attempt,correction)=>{
-  const raw=await generate(models[0],'plan','Design a utility web app with one shared text input and 2 to 5 independent outputs. Each task computes one output from that same string. Use short lowercase ids. Preserve required IDs exactly and assign their specified behavior. No storage or network.',{goal,required,correction})
+  const raw=await generate(models[0],'plan','Plan 2 to 5 named JavaScript outputs from one text input. Choose tasks and their data dependencies. Set from to 0 for raw input or the one-based number of a preceding task for its result. First task always has from 0. When the goal says to use a previous result, reference that earlier task. Describe only the local transformation in each description. Use short lowercase ids. Preserve required IDs exactly and assign their specified behavior. No storage or network.',{goal,required,correction})
   const plan=assign(raw)
   if(required.length&&(plan.tasks.length!==required.length||required.some(x=>!plan.tasks.find(t=>t.id===x.id))))throw Error('Use exactly the required ids')
+  if(required.length&&plan.tasks.some(t=>t.parent))throw Error('The supplied independent features must all use from 0')
+  if(!required.length&&/\b(?:use|using|from) (?:the |that )?(?:previous|first|trimmed|cleaned|normalized) (?:result|output|text|value)\b/i.test(goal)&&!plan.tasks.some(t=>t.parent))throw Error('Downstream tasks must use from 1 to consume the first output')
   return plan
  })
 }

@@ -23,27 +23,43 @@ export function source(task,expr){
  new Script(code)
  return code
 }
+// The browser and the isolated test runner use exactly the same routing function.
+export function evaluate(features,parents,id,input){
+ const route=[]
+ while(id!==null){
+  if(!Object.hasOwn(parents,id)||route.includes(id))throw Error('Broken dependency')
+  route.push(id)
+  id=parents[id]
+ }
+ let value=input
+ for(const name of route.reverse()){
+  value=features[name](String(value))
+  if(!['string','number'].includes(typeof value)||typeof value==='number'&&!Number.isFinite(value)||String(value).length>10000)throw Error('Invalid output')
+ }
+ return String(value)
+}
+const parentsFor=parts=>Object.fromEntries(parts.map(p=>[p.task.id,p.task.parent??null]))
 const runner=`let raw='';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data',x=>raw+=x).on('end',()=>{
- const {code,samples}=JSON.parse(raw);
+ const {code,samples,parents}=JSON.parse(raw);
  const features=Object.create(null);
  Function('features','"use strict";\\n'+code)(features);
  const results=samples.map(({id,input})=>{
- const value=features[id](input);
+ const value=parents?(${evaluate})(features,parents,id,input):features[id](input);
  if(!['string','number'].includes(typeof value)||typeof value==='number'&&!Number.isFinite(value))throw Error('Output must be finite text or number');
  return String(value)
  });
  process.stdout.write(JSON.stringify(results))
 })`
-export function isolated(code,samples){
+export function isolated(code,samples,parents){
  return new Promise((resolve,reject)=>{
   const child=execFile('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=32','--memory=128m','--cpus=1','--user=1000:1000','-i','node:24-alpine','node','-e',runner],{timeout:30000,maxBuffer:65536},(err,out,stderr)=>{
    if(err)return reject(Error('Isolated test failed '+stderr.slice(-350)))
    try{resolve(JSON.parse(out))}catch{reject(Error('Invalid test output'))}
   })
   child.stdin.on('error',()=>{})
-  child.stdin.end(JSON.stringify({code,samples:samples.map(({id,input})=>({id,input}))}))
+  child.stdin.end(JSON.stringify({code,parents,samples:samples.map(({id,input})=>({id,input}))}))
  })
 }
 export async function verify(parts,execute=isolated){
@@ -53,6 +69,17 @@ export async function verify(parts,execute=isolated){
  samples.forEach(({id,input,expected},i)=>{
   if(values[i]!==expected)throw Error(JSON.stringify({id,input,expected,actual:String(values[i]).slice(0,140)}))
  })
+ return samples.length
+}
+export async function checkPipeline(parts,checks,execute=isolated){
+ if(!checks?.length)return 0
+ const samples=checks.flatMap(({input,outputs})=>{
+  if(typeof input!=='string'||!Array.isArray(outputs)||outputs.length!==parts.length)throw Error('Wrong number of outputs for the goal')
+  return parts.map(({task},i)=>({id:task.id,input,expected:outputs[i]}))
+ })
+ const actual=await execute(parts.map(p=>p.code).join('\n'),samples,parentsFor(parts))
+ if(!Array.isArray(actual)||actual.length!==samples.length)throw Error('Missing pipeline outputs')
+ for(const [i,test] of samples.entries())if(actual[i]!==test.expected)throw Error('Pipeline mismatch '+JSON.stringify({...test,actual:actual[i]}))
  return samples.length
 }
 const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -70,12 +97,14 @@ textarea,section{display:block;width:100%;border:1px solid #dae0eb;border-radius
 <main aria-live="polite">${parts.map(({task})=>'<section><h2>'+escape(task.label)+'</h2><output id="out-'+task.id+'"></output></section>').join('')}</main>
 <script src="start.js"></script>${parts.map(({task})=>'<script src="'+task.file+'"></script>').join('')}<script src="app.js"></script></html>`
  save('start.js','const features = Object.create(null);\n')
- save('app.js',`const field=document.getElementById('input')
+ save('app.js',`const parents=${JSON.stringify(parentsFor(parts))}
+${evaluate}
+const field=document.getElementById('input')
 field.oninput=()=>{
  for(const [id,fn] of Object.entries(features)){
   const result=document.getElementById('out-'+id)
   try{
-   const value=fn(field.value)
+   const value=evaluate(features,parents,id,field.value)
    result.textContent=typeof value==='number'&&!Number.isFinite(value)?'Check your input':String(value)
   }catch{result.textContent='Check your input'}
  }
