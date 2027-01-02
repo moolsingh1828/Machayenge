@@ -100,3 +100,32 @@ test('trimming must not silently include a second case conversion',()=>{
  assert.equal(known.cases[0].expected,'Mix Ed')
  assert.equal(reference({label:'Trim and lowercase'}),null)
 })
+
+import {deliver} from './integrate.mjs'
+import {runInNewContext} from 'node:vm'
+test('packaged page loads its scripts in order and displays linked results',t=>{
+ // Only these hand-written test expressions are evaluated in this test.
+ const dir=temp(t)
+ const spec=assign({title:'Names',tasks:[
+  {id:'trim',label:'Trim',description:'Remove surrounding spaces'},
+  {id:'upper',label:'Uppercase',description:'Capitalize',from:1},
+  {id:'size',label:'Length',description:'Length',from:1}
+ ]})
+ const fixed=['input.trim()','input.toUpperCase()','input.length']
+ deliver(dir,spec,spec.tasks.map((task,i)=>({task,code:source(task,fixed[i])})))
+ const file=name=>readFileSync(join(dir,'delivery',name),'utf8')
+ const html=file('index.html')
+ const elements=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],{value:''}]))
+ const doc={getElementById:id=>elements[id]}
+ const scripts=[...html.matchAll(/<script src="([a-z0-9.-]+)"><\/script>/g)].map(m=>m[1])
+ assert.deepEqual(scripts,['start.js','feature-trim.js','feature-upper.js','feature-size.js','app.js'])
+ runInNewContext(scripts.map(file).join('\n;\n'),{document:doc},{timeout:1000})
+ elements.input.value='  Jo Lee   '
+ elements.input.oninput()
+ assert.equal(elements['out-trim'].textContent,'Jo Lee')
+ assert.equal(elements['out-upper'].textContent,'JO LEE')
+ assert.equal(elements['out-size'].textContent,'6')
+ elements.input.value='  '
+ elements.input.oninput()
+ assert.equal(elements['out-size'].textContent,'0')
+})
